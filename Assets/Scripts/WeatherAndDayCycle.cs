@@ -32,9 +32,26 @@ namespace AmazonSurvival
             Instance = this;
         }
 
+        [Tooltip("Build the shared rainforest models when the scene starts.")]
+        public bool enhancedModels = true;
+        RainforestModels models;
+
+        void OnDestroy()
+        {
+            models?.Dispose();
+            if (Instance == this) Instance = null;
+        }
+
         void Start()
         {
             if (sunLight == null) sunLight = RenderSettings.sun;
+            if (enhancedModels)
+            {
+                models = new RainforestModels();
+                models.Install();
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            if (sunLight) sunLight.shadows = LightShadows.Hard;
             ApplyAtmosphere();
         }
 
@@ -97,32 +114,30 @@ namespace AmazonSurvival
 
         void ApplyAtmosphere()
         {
-            // Keep lighting rich and legible even at dusk/night (stylized rainforest twilight, never pitch black)
-            float sunWave = Mathf.Sin(timeOfDay * Mathf.PI * 2f); // +1 noon, -1 midnight
-            float dayFactor = Mathf.Clamp01(sunWave * 0.65f + 0.55f);
-            NightChillFactor = Mathf.Clamp01(1f - dayFactor);
-
-            if (sunLight != null)
+            float phase = timeOfDay * Mathf.PI * 2f;
+            float wave = Mathf.Sin(phase);
+            float day = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.18f, .28f, wave));
+            float high = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(wave));
+            NightChillFactor = 1f - Mathf.Clamp01(wave * .65f + .55f);
+            float rain = RainIntensity;
+            if (sunLight)
             {
-                float elev = Mathf.Lerp(24f, 54f, dayFactor);
-                float azimuth = Mathf.Lerp(-65f, 45f, timeOfDay);
-                sunLight.transform.rotation = Quaternion.Euler(elev, azimuth, 0f);
-
-                Color clearCol = Color.Lerp(Palette.SkyZenith, Palette.SunWarm, dayFactor);
-                Color stormCol = Color.Lerp(clearCol, Palette.FogStorm, 0.55f);
-                sunLight.color = Color.Lerp(clearCol, stormCol, RainIntensity);
-                sunLight.intensity = Mathf.Lerp(0.85f, 1.55f, dayFactor) * Mathf.Lerp(1f, 0.65f, RainIntensity);
+                float elevation = 8f + 57f * Mathf.Abs(wave);
+                sunLight.transform.rotation = Quaternion.Euler(elevation, timeOfDay * 360f - 128f, 0);
+                Color direct = Color.Lerp(new Color(1f,.64f,.38f), new Color(1f,.956f,.84f), high);
+                direct = Color.Lerp(new Color(.49f,.65f,.93f), direct, day);
+                sunLight.color = Color.Lerp(direct, new Color(.75f,.84f,.89f), rain*.63f);
+                sunLight.intensity = Mathf.Lerp(.29f, .82f+high*.84f, day) * (1f-.65f*rain);
+                sunLight.shadowStrength = Mathf.Lerp(.38f,.76f,day) * (1f-.58f*rain);
             }
 
-            RenderSettings.fogColor = Color.Lerp(
-                Color.Lerp(Palette.ShadowDeep, Palette.FogMist, dayFactor),
-                Palette.FogStorm,
-                RainIntensity * 0.72f);
-            RenderSettings.fogDensity = Mathf.Lerp(0.0065f, 0.0145f, RainIntensity);
-
-            RenderSettings.ambientSkyColor = Color.Lerp(Palette.ShadowDeep, Palette.SkyHorizon, 0.45f + dayFactor * 0.50f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(Palette.ShadowDeep, Palette.FogMist, 0.48f + dayFactor * 0.42f);
-            RenderSettings.ambientGroundColor = Color.Lerp(Palette.ShadowDeep, Palette.JungleFloor, 0.45f + dayFactor * 0.35f);
+            Color horizon = Color.Lerp(new Color(.82f,.63f,.47f), new Color(.65f,.77f,.74f), high);
+            Color mist = Color.Lerp(new Color(.082f,.125f,.19f), horizon, day);
+            RenderSettings.fogColor = Color.Lerp(mist, new Color(.48f,.58f,.61f)*(.3f+.7f*day),rain);
+            RenderSettings.fogDensity = .007f + .0025f*(1f-high) + .006f*rain;
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(.14f,.19f,.29f), new Color(.68f,.78f,.89f),day)*(1f-.22f*rain);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.09f,.13f,.16f), horizon*.70f,day);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.06f,.075f,.065f), new Color(.26f,.29f,.20f),day);
         }
     }
 }
