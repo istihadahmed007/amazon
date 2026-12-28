@@ -249,7 +249,7 @@ namespace AmazonSurvival
         string ComputeCompassLine(Vector3 playerPos)
         {
             // Point toward closest remaining Signal Part, or the Rescue Beacon once all parts are collected
-            Vector3 targetPos = new Vector3(-36f, 6f, 44f);
+            Vector3 targetPos = new Vector3(AmazonTerrainHeight.RescueBeaconCenter.x, 9f, AmazonTerrainHeight.RescueBeaconCenter.y);
             string targetName = "RESCUE BEACON";
 
             if (GameLoop.Instance != null && GameLoop.Instance.SignalPartsCollected < GameLoop.Instance.requiredSignalParts)

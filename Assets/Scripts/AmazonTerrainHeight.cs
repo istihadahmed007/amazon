@@ -3,23 +3,29 @@ using UnityEngine;
 namespace AmazonSurvival
 {
     /// <summary>
-    /// Deterministic Amazon rainforest valley heightfield, river channel, mud bogs, and buildable clearing.
-    /// Every world system (terrain mesh, trees, rocks, shelter snap, player, predators) samples this.
+    /// Expanded 320m x 320m (4x area) Amazon rainforest valley heightfield, winding river,
+    /// waterfall cliff & plunge pool, cave clearing, mud bogs, and buildable campsite clearing.
     /// </summary>
     public static class AmazonTerrainHeight
     {
-        public const float WorldHalfSize = 80f;
+        public const float WorldHalfSize = 160f;
         public const float WaterLevel = 0.05f;
+
+        public static readonly Vector2 SpawnClearingCenter = new Vector2(-8f, -4f);
+        public static readonly Vector2 WaterfallPoolCenter = new Vector2(54f, 60f);
+        public static readonly Vector2 WaterfallCliffCenter = new Vector2(68f, 74f);
+        public static readonly Vector2 CaveEntranceCenter = new Vector2(-64f, 44f);
+        public static readonly Vector2 RescueBeaconCenter = new Vector2(-72f, 96f);
 
         /// <summary>X coordinate of the winding Amazon river at world Z.</summary>
         public static float GetRiverCenterX(float z)
         {
-            return 16f + Mathf.Sin(z * 0.055f) * 14f + Mathf.Cos(z * 0.025f) * 6f;
+            return 20f + Mathf.Sin(z * 0.036f) * 18f + Mathf.Cos(z * 0.018f) * 8f;
         }
 
         public static float GetRiverHalfWidth(float z)
         {
-            return 5.6f + Mathf.Sin(z * 0.08f + 1.1f) * 1.1f;
+            return 6.2f + Mathf.Sin(z * 0.06f + 1.1f) * 1.4f;
         }
 
         public static float GetRiverSignedDistance(float x, float z)
@@ -27,77 +33,99 @@ namespace AmazonSurvival
             return Mathf.Abs(x - GetRiverCenterX(z)) - GetRiverHalfWidth(z);
         }
 
+        public static bool IsInWaterfallPool(float x, float z)
+        {
+            return Vector2.Distance(new Vector2(x, z), WaterfallPoolCenter) < 11.5f;
+        }
+
         public static bool IsInRiver(float x, float z)
         {
-            return GetRiverSignedDistance(x, z) < 0f && !IsOnLogBridge(x, z);
+            if (IsOnLogBridge(x, z)) return false;
+            return GetRiverSignedDistance(x, z) < 0f || IsInWaterfallPool(x, z);
         }
 
         public static bool IsOnLogBridge(float x, float z)
         {
-            // Two wooden log bridges across the river at Z = 0 and Z = 36
-            float rx0 = GetRiverCenterX(0f);
-            if (Mathf.Abs(z - 0f) < 1.8f && Mathf.Abs(x - rx0) < 9.5f) return true;
-
-            float rx1 = GetRiverCenterX(36f);
-            if (Mathf.Abs(z - 36f) < 1.8f && Mathf.Abs(x - rx1) < 9.5f) return true;
-
+            float[] bridgeZs = { -44f, 0f, 52f };
+            for (int i = 0; i < bridgeZs.Length; i++)
+            {
+                float bz = bridgeZs[i];
+                float rx = GetRiverCenterX(bz);
+                if (Mathf.Abs(z - bz) < 2.1f && Mathf.Abs(x - rx) < 10.5f) return true;
+            }
             return false;
         }
 
         public static bool IsNearWaterDrinkable(float x, float z)
         {
-            return GetRiverSignedDistance(x, z) < 3.2f;
+            return GetRiverSignedDistance(x, z) < 3.6f ||
+                   Vector2.Distance(new Vector2(x, z), WaterfallPoolCenter) < 14.5f;
         }
 
         public static bool IsInMudBog(float x, float z)
         {
             Vector2 p = new Vector2(x, z);
-            return Vector2.Distance(p, new Vector2(-24f, 18f)) < 6.5f ||
-                   Vector2.Distance(p, new Vector2(36f, -18f)) < 7.0f;
+            return Vector2.Distance(p, new Vector2(-28f, 20f)) < 7.0f ||
+                   Vector2.Distance(p, new Vector2(48f, -24f)) < 7.5f ||
+                   Vector2.Distance(p, new Vector2(-38f, -48f)) < 7.5f;
         }
 
         /// <summary>Returns world ground Y at (x, z).</summary>
         public static float GetHeight(float x, float z)
         {
-            // Base rolling rainforest hills (strictly above WaterLevel everywhere outside the river channel)
-            float h = 2.35f;
-            h += Mathf.Sin(x * 0.045f + 0.4f) * Mathf.Cos(z * 0.042f - 0.3f) * 2.4f;
-            h += Mathf.Sin(x * 0.11f - z * 0.09f) * 0.55f;
-            h += (Mathf.PerlinNoise((x + 200f) * 0.035f, (z + 200f) * 0.035f) - 0.5f) * 3.0f;
-            h = Mathf.Max(h, WaterLevel + 1.05f);
+            // Rolling expansive rainforest hills strictly above WaterLevel outside water channels
+            float h = 2.6f;
+            h += Mathf.Sin(x * 0.032f + 0.4f) * Mathf.Cos(z * 0.030f - 0.3f) * 3.4f;
+            h += Mathf.Sin(x * 0.085f - z * 0.075f) * 0.75f;
+            h += (Mathf.PerlinNoise((x + 300f) * 0.025f, (z + 300f) * 0.025f) - 0.5f) * 4.5f;
+            h = Mathf.Max(h, WaterLevel + 1.15f);
 
-            // Flatten a generous buildable clearing near spawn (-8, -4) so modular multi-room houses sit cleanly
-            float distClearing = Vector2.Distance(new Vector2(x, z), new Vector2(-8f, -4f));
-            float clearingMask = 1f - Mathf.SmoothStep(12f, 23f, distClearing);
+            // Flat generous buildable campsite clearing near spawn (-8, -4)
+            float distClearing = Vector2.Distance(new Vector2(x, z), SpawnClearingCenter);
+            float clearingMask = 1f - Mathf.SmoothStep(14f, 28f, distClearing);
             h = Mathf.Lerp(h, 1.85f, clearingMask);
 
-            // Elevate the Rescue Beacon ridge in the northeast (-38, 44)
-            float distRidge = Vector2.Distance(new Vector2(x, z), new Vector2(-36f, 44f));
-            float ridgeMask = 1f - Mathf.SmoothStep(7f, 24f, distRidge);
-            h = Mathf.Lerp(h, 6.2f, ridgeMask);
+            // Flat walk-in Cave plateau around (-64, 44..62)
+            float distCave = Vector2.Distance(new Vector2(x, z), new Vector2(-64f, 52f));
+            float caveMask = 1f - Mathf.SmoothStep(12f, 24f, distCave);
+            h = Mathf.Lerp(h, 3.2f, caveMask);
 
-            // Outer valley canyon walls to naturally frame the 160x160 open world
+            // Towering Waterfall Cliff Highlands behind the plunge pool (68, 74)
+            float distCliff = Vector2.Distance(new Vector2(x, z), WaterfallCliffCenter);
+            float cliffMask = 1f - Mathf.SmoothStep(8f, 24f, distCliff);
+            h = Mathf.Lerp(h, 18.5f, cliffMask);
+
+            // Rescue Beacon mountain ridge at (-72, 96)
+            float distRidge = Vector2.Distance(new Vector2(x, z), RescueBeaconCenter);
+            float ridgeMask = 1f - Mathf.SmoothStep(9f, 28f, distRidge);
+            h = Mathf.Lerp(h, 9.2f, ridgeMask);
+
+            // Outer valley canyon mountains framing the 320m x 320m open world
             float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
-            if (edge > 64f)
+            if (edge > 132f)
             {
-                float rim = Mathf.SmoothStep(64f, WorldHalfSize, edge);
-                h += rim * 12f;
+                float rim = Mathf.SmoothStep(132f, WorldHalfSize, edge);
+                h += rim * 18f;
             }
 
-            // Carve the winding Amazon river channel
+            // Carve winding Amazon river channel
             float riverDist = GetRiverSignedDistance(x, z);
-            if (riverDist < 5.5f)
+            if (riverDist < 6.0f)
             {
-                float bankT = Mathf.SmoothStep(-1.8f, 5.5f, riverDist);
-                float riverBed = -1.25f;
-                h = Mathf.Lerp(riverBed, h, bankT);
+                float bankT = Mathf.SmoothStep(-2.0f, 6.0f, riverDist);
+                h = Mathf.Lerp(-1.35f, h, bankT);
             }
 
-            // Slight depression in mud bogs
-            if (IsInMudBog(x, z))
+            // Carve Waterfall Plunge Pool basin (54, 60)
+            float poolDist = Vector2.Distance(new Vector2(x, z), WaterfallPoolCenter);
+            if (poolDist < 16f)
             {
-                h -= 0.25f;
+                float poolT = Mathf.SmoothStep(8.5f, 16f, poolDist);
+                h = Mathf.Lerp(-1.4f, h, poolT);
             }
+
+            if (IsInMudBog(x, z))
+                h -= 0.28f;
 
             return h;
         }

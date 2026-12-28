@@ -35,8 +35,12 @@ namespace AmazonSurvival
         public Transform backpackTransform;
         public Transform leftArm;
         public Transform rightArm;
+        public Transform leftForearm;
+        public Transform rightForearm;
         public Transform leftLeg;
         public Transform rightLeg;
+        public Transform leftShin;
+        public Transform rightShin;
 
         [Header("Survival Stats")]
         [Range(0f, 100f)] public float health = 100f;
@@ -272,6 +276,12 @@ namespace AmazonSurvival
             if (ShelterBuilder.Instance != null)
             {
                 ShelterBuilder.Instance.QueryPlayerShelterState(transform.position, out sheltered, out nearFire, out roomLabel);
+            }
+
+            if (!sheltered && JungleCave.Instance != null && JungleCave.Instance.ContainsPoint(transform.position))
+            {
+                sheltered = true;
+                roomLabel = nearFire ? "IN CAVE • WARM" : "IN JUNGLE CAVE • SHELTERED";
             }
 
             IsSheltered = sheltered;
@@ -578,8 +588,21 @@ namespace AmazonSurvival
             float limbSwing = Mathf.Sin(_gaitPhase) * 34f * _gaitBlend;
             if (leftLeg != null) leftLeg.localRotation = Quaternion.Euler(limbSwing, 0f, 0f);
             if (rightLeg != null) rightLeg.localRotation = Quaternion.Euler(-limbSwing, 0f, 0f);
-            if (leftArm != null) leftArm.localRotation = Quaternion.Euler(-limbSwing * 0.75f, 0f, 6f);
-            if (rightArm != null) rightArm.localRotation = Quaternion.Euler(limbSwing * 0.75f, 0f, -6f);
+
+            // Natural human knee flexion on leg swing-back
+            float leftKneeBend = Mathf.Max(0f, -Mathf.Cos(_gaitPhase)) * 42f * _gaitBlend;
+            float rightKneeBend = Mathf.Max(0f, Mathf.Cos(_gaitPhase)) * 42f * _gaitBlend;
+            if (leftShin != null) leftShin.localRotation = Quaternion.Euler(leftKneeBend, 0f, 0f);
+            if (rightShin != null) rightShin.localRotation = Quaternion.Euler(rightKneeBend, 0f, 0f);
+
+            if (leftArm != null) leftArm.localRotation = Quaternion.Euler(-limbSwing * 0.78f, 0f, 7f);
+            if (rightArm != null) rightArm.localRotation = Quaternion.Euler(limbSwing * 0.78f, 0f, -7f);
+
+            // Natural human elbow bend while walking / sprinting
+            float leftElbow = (-14f - Mathf.Max(0f, Mathf.Sin(_gaitPhase)) * 28f) * _gaitBlend - 8f * (1f - _gaitBlend);
+            float rightElbow = (-14f - Mathf.Max(0f, -Mathf.Sin(_gaitPhase)) * 28f) * _gaitBlend - 8f * (1f - _gaitBlend);
+            if (leftForearm != null) leftForearm.localRotation = Quaternion.Euler(leftElbow, 0f, 0f);
+            if (rightForearm != null) rightForearm.localRotation = Quaternion.Euler(rightElbow, 0f, 0f);
 
             if (headTransform != null)
             {
