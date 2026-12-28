@@ -8,8 +8,8 @@ namespace AmazonSurvival
     /// </summary>
     public static class Palette
     {
-        public static readonly Color JungleFloor = Hex("#2E4A2C");
-        public static readonly Color JungleDirt = Hex("#4A3B28");
+        public static readonly Color JungleFloor = Hex("#4B7841");
+        public static readonly Color JungleDirt = Hex("#6B553A");
         public static readonly Color RiverWater = Hex("#1D6B6A");
         public static readonly Color RiverFoam = Hex("#79B8B0");
         public static readonly Color FoliageCanopy = Hex("#3B7A36");
