@@ -114,7 +114,7 @@ namespace AmazonSurvival
             mesh.bindposes=bind;
             mesh.boneWeights=weights;
             mesh.RecalculateNormals();
-            library.Add("Snake "+root.GetInstanceID(),mesh);
+            library.Add("Snake "+root.GetEntityId(),mesh);
             var skin=new GameObject(mesh.name).AddComponent<SkinnedMeshRenderer>();
             skin.transform.SetParent(root,false);
             skin.sharedMesh=mesh;
