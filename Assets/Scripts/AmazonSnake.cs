@@ -3,7 +3,7 @@ using UnityEngine;
 namespace AmazonSurvival
 {
     /// <summary>
-    /// Articulated 16-segment 3D Amazon Anaconda / Jungle Viper.
+    /// Articulated 16-segment 3D Amazon Anaconda.
     /// Uses sinusoidal S-curve spine slithering, coils and lunges when the player gets close,
     /// and respects roofed shelters & burning campfires.
     /// </summary>
@@ -23,6 +23,7 @@ namespace AmazonSurvival
         Vector3 _homePos;
         Vector3 _targetPos;
         float _retargetTimer;
+        float _recovery;
         float _slitherPhase;
         Vector3[] _trailPositions;
 
@@ -44,6 +45,7 @@ namespace AmazonSurvival
                 return;
             }
 
+            _recovery = Mathf.Max(0f, _recovery - Time.deltaTime);
             var player = PlayerSurvival.Instance;
             if (player == null) return;
 
@@ -67,10 +69,14 @@ namespace AmazonSurvival
             else if (!safe && dist < detectRange && Vector3.Distance(transform.position, _homePos) < patrolRadius * 1.9f)
             {
                 dir = toPlayer.normalized;
-                speed = lungeSpeed;
-                if (dist <= strikeRange)
+                speed = dist < strikeRange * 2f ? lungeSpeed : slitherSpeed;
+                if (_recovery > 0f)
+                    speed = 0f;
+                else if (dist <= strikeRange && Mathf.Abs(player.transform.position.y - transform.position.y) < 1.6f)
                 {
-                    player.TakeDamage(biteDamage, "Bitten by a venomous Amazon Anaconda! Watch the undergrowth!", dir);
+                    _recovery = 1.65f;
+                    speed = 0f;
+                    player.TakeDamage(biteDamage, "Bitten by a large Amazon Anaconda! Watch the undergrowth!", dir);
                 }
             }
             else
@@ -90,7 +96,7 @@ namespace AmazonSurvival
 
             _slitherPhase += Time.deltaTime * Mathf.Lerp(4.2f, 8.2f, speed / lungeSpeed);
             Vector3 swayRight = Vector3.Cross(Vector3.up, dir).normalized;
-            Vector3 moveVec = (dir + swayRight * Mathf.Sin(_slitherPhase) * 0.42f).normalized;
+            Vector3 moveVec = (dir + swayRight * Mathf.Sin(_slitherPhase) * (speed > slitherSpeed ? 0.08f : 0.42f)).normalized;
 
             Vector3 next = transform.position + moveVec * (speed * Time.deltaTime);
             next.y = AmazonTerrainHeight.GetHeight(next.x, next.z) + 0.14f;
