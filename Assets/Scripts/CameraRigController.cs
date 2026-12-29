@@ -76,9 +76,12 @@ namespace AmazonSurvival
             if (enabled)
             {
                 _hiddenForFirstPerson.Clear();
-                if (PlayerSurvival.Instance != null && PlayerSurvival.Instance.bodyTransform != null)
+                Transform hideTarget = PlayerSurvival.Instance != null
+                    ? (PlayerSurvival.Instance.visualRoot != null ? PlayerSurvival.Instance.visualRoot : PlayerSurvival.Instance.bodyTransform)
+                    : null;
+                if (hideTarget != null)
                 {
-                    var rends = PlayerSurvival.Instance.bodyTransform.GetComponentsInChildren<Renderer>(true);
+                    var rends = hideTarget.GetComponentsInChildren<Renderer>(true);
                     for (int i = 0; i < rends.Length; i++)
                     {
                         if (rends[i] != null && rends[i].enabled)

@@ -95,46 +95,71 @@ namespace AmazonSurvival
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             var cam = Camera.main;
             var sun = RenderSettings.sun;
+            var terrain = Terrain.activeTerrain;
 
             switch (preset)
             {
                 case GraphicsPreset.Low:
-                    QualitySettings.lodBias = 0.72f;
+                    QualitySettings.lodBias = 0.78f;
                     QualitySettings.shadowCascades = 1;
                     if (urp != null)
                     {
-                        urp.renderScale = 0.85f;
-                        urp.shadowDistance = 52f;
+                        urp.renderScale = 0.90f;
+                        urp.shadowDistance = 58f;
                         urp.msaaSampleCount = 1;
                     }
-                    if (cam != null) cam.farClipPlane = 260f;
+                    if (cam != null) cam.farClipPlane = 440f;
                     if (sun != null) sun.shadows = LightShadows.Hard;
+                    if (terrain != null)
+                    {
+                        terrain.heightmapPixelError = 12f;
+                        terrain.detailObjectDistance = 68f;
+                        terrain.detailObjectDensity = 0.78f;
+                        terrain.basemapDistance = 200f;
+                        terrain.drawInstanced = true;
+                    }
                     break;
 
                 case GraphicsPreset.Medium:
-                    QualitySettings.lodBias = 1.0f;
+                    QualitySettings.lodBias = 1.05f;
                     QualitySettings.shadowCascades = 2;
                     if (urp != null)
                     {
-                        urp.renderScale = 0.92f;
-                        urp.shadowDistance = 95f;
+                        urp.renderScale = 0.94f;
+                        urp.shadowDistance = 110f;
                         urp.msaaSampleCount = 2;
                     }
-                    if (cam != null) cam.farClipPlane = 380f;
+                    if (cam != null) cam.farClipPlane = 680f;
                     if (sun != null) sun.shadows = LightShadows.Soft;
+                    if (terrain != null)
+                    {
+                        terrain.heightmapPixelError = 7f;
+                        terrain.detailObjectDistance = 95f;
+                        terrain.detailObjectDensity = 0.85f;
+                        terrain.basemapDistance = 320f;
+                        terrain.drawInstanced = true;
+                    }
                     break;
 
                 case GraphicsPreset.High:
-                    QualitySettings.lodBias = 1.4f;
+                    QualitySettings.lodBias = 1.45f;
                     QualitySettings.shadowCascades = 4;
                     if (urp != null)
                     {
                         urp.renderScale = 1.0f;
-                        urp.shadowDistance = 150f;
+                        urp.shadowDistance = 175f;
                         urp.msaaSampleCount = 4;
                     }
-                    if (cam != null) cam.farClipPlane = 550f;
+                    if (cam != null) cam.farClipPlane = 950f;
                     if (sun != null) sun.shadows = LightShadows.Soft;
+                    if (terrain != null)
+                    {
+                        terrain.heightmapPixelError = 3f;
+                        terrain.detailObjectDistance = 140f;
+                        terrain.detailObjectDensity = 1.0f;
+                        terrain.basemapDistance = 550f;
+                        terrain.drawInstanced = true;
+                    }
                     break;
             }
         }

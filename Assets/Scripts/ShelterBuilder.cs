@@ -38,6 +38,10 @@ namespace AmazonSurvival
         public const float CellSize = 4f;
         public const float WallHeight = 3.0f;
 
+        public Material customBarkMat;
+        public Material customPlankMat;
+        public Material customStoneMat;
+
         public bool BuildModeActive { get; private set; }
         public BuildPieceType SelectedPiece { get; private set; } = BuildPieceType.Foundation;
         public float PlacementYaw { get; private set; }
@@ -462,11 +466,11 @@ namespace AmazonSurvival
         GameObject BuildPieceVisual(BuildPieceType type, bool isGhost)
         {
             var root = new GameObject("Shelter_" + type);
-            Material woodBark = ProceduralAssets.GetLitMaterial("WoodBark", Palette.WoodBark, 0.2f);
-            Material woodPlank = ProceduralAssets.GetLitMaterial("WoodPlank", Palette.WoodPlank, 0.25f);
-            Material woodInner = ProceduralAssets.GetLitMaterial("WoodInterior", Palette.WoodInterior, 0.25f);
+            Material woodBark = customBarkMat != null ? customBarkMat : ProceduralAssets.GetLitMaterial("WoodBark", Palette.WoodBark, 0.2f);
+            Material woodPlank = customPlankMat != null ? customPlankMat : ProceduralAssets.GetLitMaterial("WoodPlank", Palette.WoodPlank, 0.25f);
+            Material woodInner = customPlankMat != null ? customPlankMat : ProceduralAssets.GetLitMaterial("WoodInterior", Palette.WoodInterior, 0.25f);
             Material thatch = ProceduralAssets.GetLitMaterial("ThatchRoof", Palette.ThatchRoof, 0.15f);
-            Material stoneMat = ProceduralAssets.GetLitMaterial("StoneRuins", Palette.StoneRuins, 0.2f);
+            Material stoneMat = customStoneMat != null ? customStoneMat : ProceduralAssets.GetLitMaterial("StoneRuins", Palette.StoneRuins, 0.2f);
             Material emberMat = ProceduralAssets.GetLitMaterial("AccentFire", Palette.AccentFire, 0.4f, 0f, emissive: true, emissionIntensity: 2.2f);
             Material fabricMat = ProceduralAssets.GetLitMaterial("CharacterSecondary", Palette.CharacterSecondary, 0.15f);
 

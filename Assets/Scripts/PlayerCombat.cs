@@ -25,6 +25,9 @@ namespace AmazonSurvival
         public bool hasBow = false;
         public bool hasTorch = true;
         public int arrows = 6;
+        public GameObject bowModelPrefab;
+        public GameObject spearModelPrefab;
+        public GameObject torchModelPrefab;
         public EquippedGear ActiveGear { get; private set; } = EquippedGear.HuntingSpear;
         public bool IsTorchLit => ActiveGear == EquippedGear.JungleTorch && hasTorch;
 
@@ -330,16 +333,18 @@ namespace AmazonSurvival
                 anchorGo.transform.localPosition = _fpBaseLocalPos;
                 _fpAnchor = anchorGo.transform;
 
-                _fpSpear = CreateSpearMesh(_fpAnchor, "FP_Spear", new Vector3(0.06f, -0.04f, 0.14f), Quaternion.Euler(76f, -14f, 0f), 0.78f);
-                _fpBow = CreateBowMesh(_fpAnchor, "FP_Bow", new Vector3(-0.04f, 0.05f, 0.10f), Quaternion.Euler(4f, -16f, -14f), 0.80f);
-                _fpTorch = CreateTorchMesh(_fpAnchor, "FP_Torch", new Vector3(0.05f, -0.05f, 0.08f), Quaternion.Euler(14f, 0f, -8f), 0.78f);
+                _fpSpear = BuildWeaponVisual(_fpAnchor, "FP_Spear", spearModelPrefab, new Vector3(0.06f, -0.04f, 0.14f), Quaternion.Euler(76f, -14f, 0f), 0.78f, true, EquippedGear.HuntingSpear);
+                _fpBow = BuildWeaponVisual(_fpAnchor, "FP_Bow", bowModelPrefab, new Vector3(-0.04f, 0.02f, 0.10f), Quaternion.Euler(4f, -18f, -12f), 0.80f, true, EquippedGear.SurvivalBow);
+                _fpTorch = BuildWeaponVisual(_fpAnchor, "FP_Torch", torchModelPrefab, new Vector3(0.05f, -0.05f, 0.08f), Quaternion.Euler(14f, 0f, -8f), 0.78f, true, EquippedGear.JungleTorch);
             }
 
             var p = PlayerSurvival.Instance;
-            Transform handParent = (p != null && p.rightForearm != null) ? p.rightForearm : transform;
-            _tpSpear = CreateSpearMesh(handParent, "TP_Spear", new Vector3(0f, -0.32f, 0.08f), Quaternion.Euler(85f, 0f, 0f), 1.0f);
-            _tpBow = CreateBowMesh(handParent, "TP_Bow", new Vector3(0.02f, -0.30f, 0.08f), Quaternion.Euler(0f, 90f, 0f), 0.95f);
-            _tpTorch = CreateTorchMesh(handParent, "TP_Torch", new Vector3(0f, -0.30f, 0.06f), Quaternion.Euler(18f, 0f, 0f), 1.0f);
+            Transform handParent = (p != null && p.rightForearm != null) ? p.rightForearm : (p != null && p.visualRoot != null ? p.visualRoot : transform);
+            bool onRoot = p == null || p.rightForearm == null;
+            Vector3 tpOff = onRoot ? new Vector3(0.32f, 1.05f, 0.34f) : new Vector3(0f, -0.30f, 0.08f);
+            _tpSpear = BuildWeaponVisual(handParent, "TP_Spear", spearModelPrefab, tpOff, Quaternion.Euler(80f, 0f, 0f), 1.0f, false, EquippedGear.HuntingSpear);
+            _tpBow = BuildWeaponVisual(handParent, "TP_Bow", bowModelPrefab, tpOff + new Vector3(0.02f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), 0.95f, false, EquippedGear.SurvivalBow);
+            _tpTorch = BuildWeaponVisual(handParent, "TP_Torch", torchModelPrefab, tpOff, Quaternion.Euler(16f, 0f, 0f), 1.0f, false, EquippedGear.JungleTorch);
 
             var lightGo = new GameObject("PlayerTorchLight");
             lightGo.transform.SetParent(transform, false);
@@ -347,9 +352,70 @@ namespace AmazonSurvival
             _torchLight = lightGo.AddComponent<Light>();
             _torchLight.type = LightType.Point;
             _torchLight.color = Palette.AccentFire;
-            _torchLight.intensity = 5.2f;
-            _torchLight.range = 16f;
+            _torchLight.intensity = 5.6f;
+            _torchLight.range = 18f;
             _torchLight.enabled = false;
+        }
+
+        GameObject BuildWeaponVisual(Transform parent, string name, GameObject glbPrefab, Vector3 pos, Quaternion rot, float scale, bool addFpArms, EquippedGear gear)
+        {
+            GameObject root;
+            if (glbPrefab != null)
+            {
+                root = new GameObject(name);
+                root.transform.SetParent(parent, false);
+                root.transform.localPosition = pos;
+                root.transform.localRotation = rot;
+                root.transform.localScale = Vector3.one * scale;
+
+                var inst = Instantiate(glbPrefab, root.transform, false);
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                // Normalize imported GLB bounds to crisp handheld size (~0.95m bow/spear, ~0.55m torch)
+                var rends = inst.GetComponentsInChildren<Renderer>(true);
+                if (rends.Length > 0)
+                {
+                    Bounds b = rends[0].bounds;
+                    for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                    float maxDim = Mathf.Max(0.01f, Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)));
+                    float targetLen = gear == EquippedGear.JungleTorch ? 0.58f : (gear == EquippedGear.HuntingSpear ? 1.45f : 0.92f);
+                    float norm = targetLen / maxDim;
+                    inst.transform.localScale = Vector3.one * norm;
+                    inst.transform.localPosition = -inst.transform.InverseTransformPoint(b.center) * norm;
+                }
+
+                if (gear == EquippedGear.JungleTorch)
+                {
+                    var fireMat = ProceduralAssets.GetLitMaterial("AccentFire", Palette.AccentFire, 0.5f, 0f, true, 2.8f);
+                    AddVis(root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.28f, 0f), new Vector3(0.10f, 0.16f, 0.10f), Quaternion.identity, fireMat);
+                }
+            }
+            else
+            {
+                root = gear == EquippedGear.SurvivalBow
+                    ? CreateBowMesh(parent, name, pos, rot, scale)
+                    : (gear == EquippedGear.HuntingSpear
+                        ? CreateSpearMesh(parent, name, pos, rot, scale)
+                        : CreateTorchMesh(parent, name, pos, rot, scale));
+            }
+
+            // Far Cry 3-inspired visible First-Person explorer forearms/hands gripping the bow/spear!
+            if (addFpArms)
+            {
+                var skinMat = ProceduralAssets.GetLitMaterial("FP_ExplorerSkin", new Color(0.82f, 0.62f, 0.48f, 1f), 0.30f);
+                var sleeveMat = ProceduralAssets.GetLitMaterial("FP_ExplorerSleeve", new Color(0.32f, 0.38f, 0.34f, 1f), 0.22f);
+                if (gear == EquippedGear.SurvivalBow)
+                {
+                    AddVis(root.transform, PrimitiveType.Capsule, new Vector3(-0.20f, -0.22f, -0.14f), new Vector3(0.085f, 0.20f, 0.085f), Quaternion.Euler(52f, 38f, -18f), skinMat);
+                    AddVis(root.transform, PrimitiveType.Capsule, new Vector3(-0.34f, -0.34f, -0.28f), new Vector3(0.095f, 0.14f, 0.095f), Quaternion.Euler(52f, 38f, -18f), sleeveMat);
+                    AddVis(root.transform, PrimitiveType.Capsule, new Vector3(0.12f, -0.22f, -0.22f), new Vector3(0.082f, 0.18f, 0.082f), Quaternion.Euler(66f, -24f, 14f), skinMat);
+                }
+                else
+                {
+                    AddVis(root.transform, PrimitiveType.Capsule, new Vector3(0.10f, -0.22f, -0.18f), new Vector3(0.086f, 0.20f, 0.086f), Quaternion.Euler(62f, -18f, 12f), skinMat);
+                    AddVis(root.transform, PrimitiveType.Capsule, new Vector3(0.20f, -0.34f, -0.32f), new Vector3(0.098f, 0.15f, 0.098f), Quaternion.Euler(62f, -18f, 12f), sleeveMat);
+                }
+            }
+            return root;
         }
 
         GameObject CreateSpearMesh(Transform parent, string name, Vector3 pos, Quaternion rot, float scale)

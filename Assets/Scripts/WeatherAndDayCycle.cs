@@ -32,8 +32,8 @@ namespace AmazonSurvival
             Instance = this;
         }
 
-        [Tooltip("Build the shared rainforest models when the scene starts.")]
-        public bool enhancedModels = true;
+        [Tooltip("Build legacy procedural models when GLB realistic models are not present.")]
+        public bool enhancedModels = false;
         RainforestModels models;
 
         void OnDestroy()
