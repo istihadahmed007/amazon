@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AmazonSurvival
@@ -13,10 +14,12 @@ namespace AmazonSurvival
 
     /// <summary>
     /// Harvestable world resource (Wood logs, Stone outcrops, Wild Berry bushes,
-    /// and glowing Crashed-Plane Signal Parts). Supports both [E] harvest and walk-through trigger pickup for Signal Parts.
+    /// and glowing Crashed-Plane Signal Parts). Uses a static registry for zero-GC lookups.
     /// </summary>
     public class WorldResourceNode : MonoBehaviour
     {
+        public static readonly List<WorldResourceNode> All = new List<WorldResourceNode>();
+
         public ResourceKind kind = ResourceKind.Wood;
         public int yieldAmount = 3;
         public bool autoPickupOnTouch = false;
@@ -26,6 +29,19 @@ namespace AmazonSurvival
 
         Vector3 _baseScale;
         Vector3 _basePos;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => All.Clear();
+
+        void OnEnable()
+        {
+            if (!All.Contains(this)) All.Add(this);
+        }
+
+        void OnDisable()
+        {
+            All.Remove(this);
+        }
 
         void Awake()
         {

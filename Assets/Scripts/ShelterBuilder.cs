@@ -427,6 +427,38 @@ namespace AmazonSurvival
             return false;
         }
 
+        public void ExportPieces(List<SavedShelterPiece> output)
+        {
+            output.Clear();
+            for (int i = 0; i < _placed.Count; i++)
+            {
+                output.Add(new SavedShelterPiece
+                {
+                    type = (int)_placed[i].type,
+                    pos = _placed[i].position,
+                    yaw = _placed[i].yaw
+                });
+            }
+        }
+
+        public void ImportPieces(List<SavedShelterPiece> saved)
+        {
+            for (int i = 0; i < _placed.Count; i++)
+            {
+                if (_placed[i].root != null) Destroy(_placed[i].root);
+            }
+            _placed.Clear();
+            if (saved != null)
+            {
+                for (int i = 0; i < saved.Count; i++)
+                {
+                    TryPlacePiece((BuildPieceType)saved[i].type, saved[i].pos, saved[i].yaw, free: true);
+                }
+            }
+            RecomputeShelterSummary();
+            BuildStateChanged?.Invoke();
+        }
+
         GameObject BuildPieceVisual(BuildPieceType type, bool isGhost)
         {
             var root = new GameObject("Shelter_" + type);

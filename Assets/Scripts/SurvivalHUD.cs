@@ -67,9 +67,22 @@ namespace AmazonSurvival
         // Pause / End
         Slider _musicSlider;
         Slider _sfxSlider;
+        TMP_Text _qualityBtnText;
         TMP_Text _endTitleText;
         TMP_Text _endReasonText;
         TMP_Text _endStatsText;
+
+        // Milestone 3: Circular Radar Minimap, Gear Strip, Crosshair, FPS Counter
+        RectTransform _radarRoot;
+        RectTransform _radarNorthPin;
+        readonly List<RectTransform> _radarPredatorBlips = new List<RectTransform>();
+        readonly List<RectTransform> _radarSignalBlips = new List<RectTransform>();
+        RectTransform _radarWaterfallBlip;
+        RectTransform _radarCaveBlip;
+        RectTransform _radarBeaconBlip;
+        TMP_Text _gearStatusText;
+        TMP_Text _fpsText;
+        GameObject _crosshairDot;
 
         // Smooth bar animation targets
         float _dispHealth = 1f, _dispHunger = 1f, _dispThirst = 1f, _dispStamina = 1f, _dispWarmth = 0.88f;
@@ -106,9 +119,14 @@ namespace AmazonSurvival
             {
                 ShelterBuilder.Instance.BuildStateChanged += RefreshBuildHotbar;
             }
+            if (PlayerCombat.Instance != null)
+            {
+                PlayerCombat.Instance.GearChanged += RefreshGearStatus;
+            }
 
             ApplyStateInstant(GameLoop.Instance != null ? GameLoop.Instance.State : RunState.Title);
             RefreshBuildHotbar();
+            RefreshGearStatus();
         }
 
         void OnDestroy()
@@ -127,6 +145,10 @@ namespace AmazonSurvival
             if (ShelterBuilder.Instance != null)
             {
                 ShelterBuilder.Instance.BuildStateChanged -= RefreshBuildHotbar;
+            }
+            if (PlayerCombat.Instance != null)
+            {
+                PlayerCombat.Instance.GearChanged -= RefreshGearStatus;
             }
         }
 
@@ -244,6 +266,111 @@ namespace AmazonSurvival
                 _promptPanel.SetActive(showPrompt);
                 if (showPrompt) _promptText.text = p.CurrentPrompt;
             }
+
+            UpdateRadarMinimap(p.transform.position);
+            UpdateFpsAndCrosshair();
+        }
+
+        void UpdateFpsAndCrosshair()
+        {
+            if (_fpsText != null && PerformanceScaler.Instance != null)
+            {
+                bool show = PerformanceScaler.Instance.ShowFpsCounter;
+                _fpsText.gameObject.SetActive(show);
+                if (show)
+                {
+                    _fpsText.text = $"{Mathf.RoundToInt(PerformanceScaler.Instance.SmoothedFps)} FPS  •  {PerformanceScaler.Instance.PresetDisplayName}";
+                }
+            }
+
+            if (_crosshairDot != null)
+            {
+                bool fp = CameraRigController.Instance != null && CameraRigController.Instance.IsFirstPerson;
+                bool bow = PlayerCombat.Instance != null && PlayerCombat.Instance.ActiveGear == EquippedGear.SurvivalBow;
+                bool build = ShelterBuilder.Instance != null && ShelterBuilder.Instance.BuildModeActive;
+                _crosshairDot.SetActive((fp || bow) && !build);
+            }
+        }
+
+        void RefreshGearStatus()
+        {
+            if (_gearStatusText == null || PlayerCombat.Instance == null) return;
+            var c = PlayerCombat.Instance;
+            string gear = c.ActiveGear switch
+            {
+                EquippedGear.HuntingSpear => "SPEAR",
+                EquippedGear.SurvivalBow => $"BOW ({c.arrows} ARR)",
+                EquippedGear.JungleTorch => "TORCH (LIT)",
+                _ => "HANDS"
+            };
+            string bowHint = c.hasBow ? $"[2] BOW({c.arrows})" : "[G] CRAFT BOW(3W 1S)";
+            _gearStatusText.text = $"GEAR: {gear}  •  [1] SPEAR  •  {bowHint}  •  [T] TORCH  •  [V] CAM  •  [F5] SAVE";
+        }
+
+        void UpdateRadarMinimap(Vector3 playerPos)
+        {
+            if (_radarRoot == null) return;
+            const float radarRadiusPx = 68f;
+            const float radarRangeWorld = 72f;
+            float camYaw = CameraRigController.Instance != null ? CameraRigController.Instance.CurrentYaw : 0f;
+            float yawRad = camYaw * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(yawRad);
+            float sin = Mathf.Sin(yawRad);
+
+            Vector2 WorldToRadar(Vector3 worldPos, bool clampEdge)
+            {
+                float dx = worldPos.x - playerPos.x;
+                float dz = worldPos.z - playerPos.z;
+                // Rotate into camera-up space
+                float rx = dx * cos - dz * sin;
+                float ry = dx * sin + dz * cos;
+                Vector2 v = new Vector2(rx, ry) / radarRangeWorld * radarRadiusPx;
+                if (clampEdge && v.magnitude > radarRadiusPx - 5f)
+                    v = v.normalized * (radarRadiusPx - 5f);
+                return v;
+            }
+
+            if (_radarNorthPin != null)
+            {
+                Vector2 nDir = new Vector2(-sin, cos) * (radarRadiusPx - 6f);
+                _radarNorthPin.anchoredPosition = nDir;
+            }
+
+            if (_radarWaterfallBlip != null)
+                _radarWaterfallBlip.anchoredPosition = WorldToRadar(new Vector3(AmazonTerrainHeight.WaterfallPoolCenter.x, 0f, AmazonTerrainHeight.WaterfallPoolCenter.y), true);
+            if (_radarCaveBlip != null)
+                _radarCaveBlip.anchoredPosition = WorldToRadar(new Vector3(AmazonTerrainHeight.CaveEntranceCenter.x, 0f, AmazonTerrainHeight.CaveEntranceCenter.y), true);
+            if (_radarBeaconBlip != null)
+                _radarBeaconBlip.anchoredPosition = WorldToRadar(new Vector3(AmazonTerrainHeight.RescueBeaconCenter.x, 0f, AmazonTerrainHeight.RescueBeaconCenter.y), true);
+
+            // Live red predator blips (Jaguars, Crocodiles, Anacondas)
+            int pIdx = 0;
+            for (int i = 0; i < WildlifeHealth.All.Count && pIdx < _radarPredatorBlips.Count; i++)
+            {
+                var w = WildlifeHealth.All[i];
+                if (w == null || !w.IsAlive) continue;
+                Vector3 delta = w.transform.position - playerPos;
+                delta.y = 0f;
+                if (delta.magnitude > radarRangeWorld) continue;
+                _radarPredatorBlips[pIdx].gameObject.SetActive(true);
+                _radarPredatorBlips[pIdx].anchoredPosition = WorldToRadar(w.transform.position, false);
+                pIdx++;
+            }
+            for (; pIdx < _radarPredatorBlips.Count; pIdx++)
+                _radarPredatorBlips[pIdx].gameObject.SetActive(false);
+
+            // Cyan Signal Part blips
+            int sIdx = 0;
+            for (int i = 0; i < WorldResourceNode.All.Count && sIdx < _radarSignalBlips.Count; i++)
+            {
+                var n = WorldResourceNode.All[i];
+                if (n == null || n.kind != ResourceKind.SignalPart || n.IsDepleted) continue;
+                _radarSignalBlips[sIdx].gameObject.SetActive(true);
+                _radarSignalBlips[sIdx].anchoredPosition = WorldToRadar(n.transform.position, true);
+                sIdx++;
+            }
+            for (; sIdx < _radarSignalBlips.Count; sIdx++)
+                _radarSignalBlips[sIdx].gameObject.SetActive(false);
         }
 
         string ComputeCompassLine(Vector3 playerPos)
@@ -255,10 +382,10 @@ namespace AmazonSurvival
             if (GameLoop.Instance != null && GameLoop.Instance.SignalPartsCollected < GameLoop.Instance.requiredSignalParts)
             {
                 float best = float.MaxValue;
-                var nodes = FindObjectsByType<WorldResourceNode>();
-                for (int i = 0; i < nodes.Length; i++)
+                var nodes = WorldResourceNode.All;
+                for (int i = 0; i < nodes.Count; i++)
                 {
-                    if (nodes[i].kind == ResourceKind.SignalPart && !nodes[i].IsDepleted)
+                    if (nodes[i] != null && nodes[i].kind == ResourceKind.SignalPart && !nodes[i].IsDepleted)
                     {
                         float d = Vector3.Distance(playerPos, nodes[i].transform.position);
                         if (d < best)
@@ -544,15 +671,29 @@ namespace AmazonSurvival
             _objectiveText = CreateText(objCard.transform, "ObjectiveText", "GOAL: BUILD MULTI-ROOM SHELTER & FIND 3 SIGNAL PARTS", 18f, Palette.UITextLight, TextAlignmentOptions.Center, new Vector2(0f, 0f), new Vector2(740f, 28f));
             _compassText = CreateText(objCard.transform, "CompassText", "NEAREST SIGNAL PART: NORTH (40m)", 15f, Palette.AccentBeacon, TextAlignmentOptions.Center, new Vector2(0f, -26f), new Vector2(720f, 24f));
 
-            // TOP-RIGHT: Inventory Resources
+            // TOP-RIGHT: Inventory Resources + FPS/Preset badge
             var invCard = CreateBoxPanel(go.transform, "InventoryPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-165f, -108f), new Vector2(280f, 168f), Palette.WithAlpha(Palette.UIPanelDark, 0.80f));
             _woodText = CreateResourceRow(invCard.transform, "wood", Palette.WoodPlank, "WOOD  10", 54f);
             _stoneText = CreateResourceRow(invCard.transform, "stone", Palette.StoneLight, "STONE  5", 18f);
             _berryText = CreateResourceRow(invCard.transform, "food", Palette.AccentBerry, "BERRIES  3 [F]", -18f);
             _signalText = CreateResourceRow(invCard.transform, "signal", Palette.AccentBeacon, "PARTS  0/3", -54f);
 
+            var fpsCard = CreateBoxPanel(go.transform, "FpsPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-165f, -214f), new Vector2(280f, 32f), Palette.WithAlpha(Palette.UIPanelDark, 0.78f));
+            _fpsText = CreateText(fpsCard.transform, "FpsText", "60 FPS  •  LOW (iGPU)", 13f, Palette.AccentBeacon, TextAlignmentOptions.Center, Vector2.zero, new Vector2(268f, 26f));
+
+            // BOTTOM-LEFT: Far Cry–style Circular Jungle Radar Minimap
+            BuildRadarMinimap(go.transform);
+
+            // CENTER CROSSHAIR (First-Person / Bow Aim)
+            _crosshairDot = CreateBoxPanel(go.transform, "AimCrosshair", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f), Palette.WithAlpha(Palette.AccentFire, 0.90f));
+            _crosshairDot.SetActive(false);
+
+            // EQUIPPED GEAR & CRAFTING STRIP (above Build Hotbar)
+            var gearStrip = CreateBoxPanel(go.transform, "GearStrip", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 118f), new Vector2(980f, 30f), Palette.WithAlpha(Palette.UIPanelDark, 0.76f));
+            _gearStatusText = CreateText(gearStrip.transform, "GearText", "GEAR: SPEAR  •  [1] SPEAR  •  [G] CRAFT BOW(3W 1S)  •  [T] TORCH  •  [V] CAM  •  [F5] SAVE", 13f, Palette.SunWarm, TextAlignmentOptions.Center, Vector2.zero, new Vector2(960f, 26f));
+
             // CONTEXT INTERACTION PROMPT
-            _promptPanel = CreateBoxPanel(go.transform, "InteractPrompt", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 156f), new Vector2(540f, 46f), Palette.WithAlpha(Palette.UIPanelMid, 0.90f));
+            _promptPanel = CreateBoxPanel(go.transform, "InteractPrompt", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 168f), new Vector2(540f, 44f), Palette.WithAlpha(Palette.UIPanelMid, 0.90f));
             _promptText = CreateText(_promptPanel.transform, "PromptText", "[E] Gather", 19f, Palette.SunWarm, TextAlignmentOptions.Center, Vector2.zero, new Vector2(520f, 40f));
             _promptPanel.SetActive(false);
 
@@ -592,25 +733,48 @@ namespace AmazonSurvival
             _pauseGroup = go.AddComponent<CanvasGroup>();
             CreateFullPanel(go.transform, "PauseDim", Palette.WithAlpha(Palette.ShadowDeep, 0.72f), raycast: true);
 
-            var card = CreateBoxPanel(go.transform, "PauseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520f, 480f), Palette.WithAlpha(Palette.UIPanelDark, 0.95f));
-            CreateText(card.transform, "PauseTitle", "PAUSED", 42f, Palette.AccentFire, TextAlignmentOptions.Center, new Vector2(0f, 185f), new Vector2(440f, 56f));
+            var card = CreateBoxPanel(go.transform, "PauseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 600f), Palette.WithAlpha(Palette.UIPanelDark, 0.95f));
+            CreateText(card.transform, "PauseTitle", "PAUSED", 40f, Palette.AccentFire, TextAlignmentOptions.Center, new Vector2(0f, 248f), new Vector2(440f, 52f));
 
-            _musicSlider = CreateLabeledSlider(card.transform, "AMBIENT / RAIN VOLUME", 95f, SurvivalAudio.Instance != null ? SurvivalAudio.Instance.musicVolume : 0.65f,
+            _musicSlider = CreateLabeledSlider(card.transform, "AMBIENT / RAIN VOLUME", 172f, SurvivalAudio.Instance != null ? SurvivalAudio.Instance.musicVolume : 0.65f,
                 v => SurvivalAudio.Instance?.SetMusicVolume(v));
-            _sfxSlider = CreateLabeledSlider(card.transform, "SFX VOLUME", 20f, SurvivalAudio.Instance != null ? SurvivalAudio.Instance.sfxVolume : 0.8f,
+            _sfxSlider = CreateLabeledSlider(card.transform, "SFX VOLUME", 104f, SurvivalAudio.Instance != null ? SurvivalAudio.Instance.sfxVolume : 0.8f,
                 v => SurvivalAudio.Instance?.SetSfxVolume(v));
 
-            CreateButton(card.transform, "ResumeBtn", "RESUME SURVIVAL", new Vector2(0f, -68f), Palette.FoliageCanopy, () =>
+            string presetLbl = PerformanceScaler.Instance != null ? "GRAPHICS: " + PerformanceScaler.Instance.PresetDisplayName : "GRAPHICS: LOW";
+            var qualBtnObj = CreateBoxPanel(card.transform, "QualityBtn", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 26f), new Vector2(380f, 48f), Palette.UIPanelMid);
+            var qBtn = qualBtnObj.AddComponent<Button>();
+            qBtn.targetGraphic = qualBtnObj.GetComponent<Image>();
+            _qualityBtnText = CreateText(qualBtnObj.transform, "QualityBtnLbl", presetLbl, 17f, Palette.AccentBeacon, TextAlignmentOptions.Center, Vector2.zero, new Vector2(364f, 40f));
+            qBtn.onClick.AddListener(() =>
+            {
+                SurvivalAudio.Instance?.PlayUIClick();
+                PerformanceScaler.Instance?.CyclePreset();
+                if (_qualityBtnText != null && PerformanceScaler.Instance != null)
+                    _qualityBtnText.text = "GRAPHICS: " + PerformanceScaler.Instance.PresetDisplayName;
+            });
+
+            CreateButton(card.transform, "SaveBtn", "SAVE [F5]", new Vector2(-98f, -38f), Palette.FoliageDeep, () =>
+            {
+                PersistentSaveSystem.Instance?.SaveWorld();
+            }, 182f);
+            CreateButton(card.transform, "LoadBtn", "LOAD [F9]", new Vector2(98f, -38f), Palette.UIPanelMid, () =>
+            {
+                PersistentSaveSystem.Instance?.LoadWorld();
+                GameLoop.Instance?.ResumeRun();
+            }, 182f);
+
+            CreateButton(card.transform, "ResumeBtn", "RESUME SURVIVAL", new Vector2(0f, -104f), Palette.FoliageCanopy, () =>
             {
                 SurvivalAudio.Instance?.PlayUIClick();
                 GameLoop.Instance?.ResumeRun();
-            });
-            CreateButton(card.transform, "RestartBtn", "RESTART EXPEDITION", new Vector2(0f, -134f), Palette.UIPanelMid, () =>
+            }, 380f);
+            CreateButton(card.transform, "RestartBtn", "RESTART EXPEDITION", new Vector2(0f, -166f), Palette.UIPanelMid, () =>
             {
                 SurvivalAudio.Instance?.PlayUIClick();
                 GameLoop.Instance?.RestartRun();
-            });
-            CreateButton(card.transform, "QuitBtn", "QUIT GAME", new Vector2(0f, -200f), Palette.HazardCrimson, () =>
+            }, 380f);
+            CreateButton(card.transform, "QuitBtn", "QUIT GAME", new Vector2(0f, -228f), Palette.HazardCrimson, () =>
             {
                 SurvivalAudio.Instance?.PlayUIClick();
 #if UNITY_EDITOR
@@ -618,7 +782,79 @@ namespace AmazonSurvival
 #else
                 Application.Quit();
 #endif
-            });
+            }, 380f);
+        }
+
+        void BuildRadarMinimap(Transform parent)
+        {
+            var discSprite = CreateCircleSprite(128, Palette.WithAlpha(Palette.UIPanelDark, 0.86f), Palette.WithAlpha(Palette.UIBorder, 0.95f));
+            var go = new GameObject("RadarMinimap");
+            go.transform.SetParent(parent, false);
+            _radarRoot = go.AddComponent<RectTransform>();
+            _radarRoot.anchorMin = new Vector2(0f, 0f);
+            _radarRoot.anchorMax = new Vector2(0f, 0f);
+            _radarRoot.anchoredPosition = new Vector2(104f, 104f);
+            _radarRoot.sizeDelta = new Vector2(158f, 158f);
+            var img = go.AddComponent<Image>();
+            img.sprite = discSprite;
+            img.color = Palette.UITextLight;
+            img.raycastTarget = false;
+
+            // Player center arrow
+            var centerPin = CreateBoxPanel(go.transform, "PlayerPin", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f), Palette.UITextLight);
+            centerPin.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+            // Rotating North marker
+            var nObj = CreateBoxPanel(go.transform, "NorthPin", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(20f, 20f), Palette.ShadowDeep);
+            _radarNorthPin = nObj.GetComponent<RectTransform>();
+            CreateText(nObj.transform, "NLbl", "N", 12f, Palette.AccentFire, TextAlignmentOptions.Center, Vector2.zero, new Vector2(18f, 18f));
+
+            // Landmark pins (Waterfall = Blue, Cave = Tan, Beacon = Gold)
+            _radarWaterfallBlip = CreateRadarDot(go.transform, "WaterfallPin", Palette.RiverFoam, 9f);
+            _radarCaveBlip = CreateRadarDot(go.transform, "CavePin", Palette.ThatchRoof, 9f);
+            _radarBeaconBlip = CreateRadarDot(go.transform, "BeaconPin", Palette.AccentFire, 10f);
+
+            for (int i = 0; i < 10; i++)
+            {
+                var p = CreateRadarDot(go.transform, $"PredPin_{i}", Palette.HazardCrimson, 7f);
+                p.gameObject.SetActive(false);
+                _radarPredatorBlips.Add(p);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var s = CreateRadarDot(go.transform, $"SigPin_{i}", Palette.AccentBeacon, 8f);
+                s.gameObject.SetActive(false);
+                _radarSignalBlips.Add(s);
+            }
+        }
+
+        static RectTransform CreateRadarDot(Transform parent, string name, Color col, float size)
+        {
+            var go = CreateBoxPanel(parent, name, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size), col);
+            return go.GetComponent<RectTransform>();
+        }
+
+        static Sprite CreateCircleSprite(int size, Color fill, Color ring)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var cols = new Color[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half + 0.5f) / half;
+                    float dy = (y - half + 0.5f) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r > 0.98f) cols[y * size + x] = Palette.WithAlpha(Palette.ShadowDeep, 0f);
+                    else if (r > 0.91f) cols[y * size + x] = ring;
+                    else if (Mathf.Abs(r - 0.52f) < 0.015f) cols[y * size + x] = Palette.WithAlpha(ring, 0.35f);
+                    else cols[y * size + x] = fill;
+                }
+            }
+            tex.SetPixels(cols);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
 
         void BuildEndLayer(Transform parent)

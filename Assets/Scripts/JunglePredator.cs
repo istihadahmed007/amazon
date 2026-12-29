@@ -24,14 +24,18 @@ namespace AmazonSurvival
         float _retargetTimer;
         float _gaitPhase;
 
+        WildlifeHealth _health;
+
         void Start()
         {
+            _health = GetComponent<WildlifeHealth>();
             _homePos = transform.position;
             PickNewPatrolTarget();
         }
 
         void Update()
         {
+            if (_health != null && !_health.IsAlive) return;
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing)
             {
                 AnimateIdle();
@@ -45,7 +49,8 @@ namespace AmazonSurvival
             toPlayer.y = 0f;
             float distPlayer = toPlayer.magnitude;
 
-            bool playerProtected = player.IsSheltered || player.IsNearCampfire ||
+            bool torchLit = PlayerCombat.Instance != null && PlayerCombat.Instance.IsTorchLit;
+            bool playerProtected = player.IsSheltered || player.IsNearCampfire || torchLit ||
                 (ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsPointNearShelterOrFire(transform.position, 7.5f));
 
             Vector3 moveDir;

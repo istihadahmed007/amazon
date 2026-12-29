@@ -70,6 +70,12 @@ namespace AmazonSurvival
                    Vector2.Distance(p, new Vector2(-38f, -48f)) < 7.5f;
         }
 
+        static float Smooth01(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
         /// <summary>Returns world ground Y at (x, z).</summary>
         public static float GetHeight(float x, float z)
         {
@@ -82,29 +88,29 @@ namespace AmazonSurvival
 
             // Flat generous buildable campsite clearing near spawn (-8, -4)
             float distClearing = Vector2.Distance(new Vector2(x, z), SpawnClearingCenter);
-            float clearingMask = 1f - Mathf.SmoothStep(14f, 28f, distClearing);
+            float clearingMask = 1f - Smooth01(14f, 28f, distClearing);
             h = Mathf.Lerp(h, 1.85f, clearingMask);
 
             // Flat walk-in Cave plateau around (-64, 44..62)
             float distCave = Vector2.Distance(new Vector2(x, z), new Vector2(-64f, 52f));
-            float caveMask = 1f - Mathf.SmoothStep(12f, 24f, distCave);
+            float caveMask = 1f - Smooth01(12f, 24f, distCave);
             h = Mathf.Lerp(h, 3.2f, caveMask);
 
             // Towering Waterfall Cliff Highlands behind the plunge pool (68, 74)
             float distCliff = Vector2.Distance(new Vector2(x, z), WaterfallCliffCenter);
-            float cliffMask = 1f - Mathf.SmoothStep(8f, 24f, distCliff);
+            float cliffMask = 1f - Smooth01(8f, 24f, distCliff);
             h = Mathf.Lerp(h, 18.5f, cliffMask);
 
             // Rescue Beacon mountain ridge at (-72, 96)
             float distRidge = Vector2.Distance(new Vector2(x, z), RescueBeaconCenter);
-            float ridgeMask = 1f - Mathf.SmoothStep(9f, 28f, distRidge);
+            float ridgeMask = 1f - Smooth01(9f, 28f, distRidge);
             h = Mathf.Lerp(h, 9.2f, ridgeMask);
 
             // Outer valley canyon mountains framing the 320m x 320m open world
             float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
             if (edge > 132f)
             {
-                float rim = Mathf.SmoothStep(132f, WorldHalfSize, edge);
+                float rim = Smooth01(132f, WorldHalfSize, edge);
                 h += rim * 18f;
             }
 
@@ -112,7 +118,7 @@ namespace AmazonSurvival
             float riverDist = GetRiverSignedDistance(x, z);
             if (riverDist < 6.0f)
             {
-                float bankT = Mathf.SmoothStep(-2.0f, 6.0f, riverDist);
+                float bankT = Smooth01(-2.0f, 6.0f, riverDist);
                 h = Mathf.Lerp(-1.35f, h, bankT);
             }
 
@@ -120,7 +126,7 @@ namespace AmazonSurvival
             float poolDist = Vector2.Distance(new Vector2(x, z), WaterfallPoolCenter);
             if (poolDist < 16f)
             {
-                float poolT = Mathf.SmoothStep(8.5f, 16f, poolDist);
+                float poolT = Smooth01(8.5f, 16f, poolDist);
                 h = Mathf.Lerp(-1.4f, h, poolT);
             }
 

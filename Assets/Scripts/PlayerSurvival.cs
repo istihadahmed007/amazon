@@ -80,6 +80,7 @@ namespace AmazonSurvival
         float _squashDur;
         Vector3 _bodyBaseLocalPos;
         Vector3 _headBaseLocalPos;
+        RescueBeacon _cachedBeacon;
 
         // Debug-input hook for automated verification in Play Mode
         bool _useDebugInput;
@@ -113,6 +114,7 @@ namespace AmazonSurvival
 
         void Start()
         {
+            _cachedBeacon = FindAnyObjectByType<RescueBeacon>();
             if (SurvivalVFX.Instance != null)
                 SurvivalVFX.Instance.SetFollowTarget(transform);
             StatsChanged?.Invoke();
@@ -344,13 +346,13 @@ namespace AmazonSurvival
                 TryEatBerry();
             }
 
-            // Find closest interactable: Resource node, Rescue Beacon, Shelter Bed, or River Water
+            // Find closest interactable using zero-GC static registry (critical for low-end CPUs)
             CurrentPrompt = "";
             float bestDist = 3.8f;
             WorldResourceNode bestNode = null;
 
-            var nodes = FindObjectsByType<WorldResourceNode>();
-            for (int i = 0; i < nodes.Length; i++)
+            var nodes = WorldResourceNode.All;
+            for (int i = 0; i < nodes.Count; i++)
             {
                 var n = nodes[i];
                 if (n == null || n.IsDepleted) continue;
@@ -362,7 +364,7 @@ namespace AmazonSurvival
                 }
             }
 
-            var beacon = FindAnyObjectByType<RescueBeacon>();
+            var beacon = _cachedBeacon;
             bool nearBeacon = beacon != null && Vector3.Distance(transform.position, beacon.transform.position) < 4.5f;
             bool nearBed = ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsNearBed(transform.position, 3.2f);
             bool nearWater = AmazonTerrainHeight.IsNearWaterDrinkable(transform.position.x, transform.position.z);

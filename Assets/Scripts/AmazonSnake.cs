@@ -26,8 +26,11 @@ namespace AmazonSurvival
         float _slitherPhase;
         Vector3[] _trailPositions;
 
+        WildlifeHealth _health;
+
         void Start()
         {
+            _health = GetComponent<WildlifeHealth>();
             _homePos = transform.position;
             PickTarget();
             int count = spineSegments != null ? spineSegments.Length : 0;
@@ -38,6 +41,12 @@ namespace AmazonSurvival
 
         void Update()
         {
+            if (_health != null && !_health.IsAlive)
+            {
+                SetSegmentsVisible(false);
+                return;
+            }
+            SetSegmentsVisible(true);
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing)
             {
                 AnimateIdleCoil();
@@ -51,7 +60,8 @@ namespace AmazonSurvival
             toPlayer.y = 0f;
             float dist = toPlayer.magnitude;
 
-            bool safe = player.IsSheltered || player.IsNearCampfire ||
+            bool torchLit = PlayerCombat.Instance != null && PlayerCombat.Instance.IsTorchLit;
+            bool safe = player.IsSheltered || player.IsNearCampfire || torchLit ||
                         (ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsPointNearShelterOrFire(transform.position, 6.5f));
 
             Vector3 dir;
@@ -151,6 +161,16 @@ namespace AmazonSurvival
             if (tongueTransform == null) return;
             float flick = Mathf.Max(0f, Mathf.Sin(Time.unscaledTime * 7.5f));
             tongueTransform.localScale = new Vector3(1f, 1f, 0.25f + flick * 1.15f);
+        }
+
+        void SetSegmentsVisible(bool vis)
+        {
+            if (spineSegments == null) return;
+            for (int i = 0; i < spineSegments.Length; i++)
+            {
+                if (spineSegments[i] != null && spineSegments[i].gameObject.activeSelf != vis)
+                    spineSegments[i].gameObject.SetActive(vis);
+            }
         }
 
         void PickTarget()

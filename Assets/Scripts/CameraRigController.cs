@@ -22,8 +22,11 @@ namespace AmazonSurvival
 
         public float mouseSensitivity = 0.16f;
         public float keyboardOrbitSpeed = 85f;
-        public float minPitch = -12f;
-        public float maxPitch = 48f;
+        public float minPitch = -35f;
+        public float maxPitch = 55f;
+
+        public bool IsFirstPerson { get; private set; }
+        public float CurrentYaw => _yaw;
 
         float _yaw = 22f;
         float _pitch = 16f;
@@ -62,6 +65,24 @@ namespace AmazonSurvival
             if (gameplayCam != null) gameplayCam.Priority = showTitle ? 5 : 15;
         }
 
+        public void SetFirstPerson(bool enabled)
+        {
+            IsFirstPerson = enabled;
+            if (Camera.main != null) Camera.main.nearClipPlane = enabled ? 0.08f : 0.22f;
+            if (PlayerSurvival.Instance != null && PlayerSurvival.Instance.headTransform != null)
+            {
+                var headRends = PlayerSurvival.Instance.headTransform.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < headRends.Length; i++) headRends[i].enabled = !enabled;
+                if (PlayerSurvival.Instance.bodyTransform != null)
+                {
+                    var bodyRends = PlayerSurvival.Instance.bodyTransform.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < bodyRends.Length; i++) bodyRends[i].enabled = !enabled;
+                }
+            }
+            SurvivalAudio.Instance?.PlayUIClick();
+            GameLoop.Instance?.PostToast(enabled ? "First-Person Explorer View [V]" : "Third-Person Explorer View [V]", Palette.AccentBeacon);
+        }
+
         void LateUpdate()
         {
             if (titleOrbitPivot != null)
@@ -74,6 +95,12 @@ namespace AmazonSurvival
 
             if (GameLoop.Instance != null && GameLoop.Instance.State == RunState.Playing)
             {
+                var kb = Keyboard.current;
+                if (kb != null && kb.vKey.wasPressedThisFrame)
+                {
+                    SetFirstPerson(!IsFirstPerson);
+                }
+
                 var mouse = Mouse.current;
                 if (mouse != null && mouse.rightButton.isPressed &&
                     (ShelterBuilder.Instance == null || !ShelterBuilder.Instance.BuildModeActive))
@@ -83,7 +110,6 @@ namespace AmazonSurvival
                     _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, minPitch, maxPitch);
                 }
 
-                var kb = Keyboard.current;
                 if (kb != null)
                 {
                     if (kb.qKey.isPressed) _yaw -= keyboardOrbitSpeed * Time.deltaTime;
@@ -91,34 +117,49 @@ namespace AmazonSurvival
                 }
             }
 
-            Vector3 desiredPos = playerTarget.position + new Vector3(0f, 1.35f, 0f);
-            cameraPivot.position = Vector3.Lerp(cameraPivot.position, desiredPos, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            float eyeHeight = IsFirstPerson ? 1.66f : 1.35f;
+            Vector3 desiredPos = playerTarget.position + new Vector3(0f, eyeHeight, 0f);
+            cameraPivot.position = IsFirstPerson
+                ? desiredPos
+                : Vector3.Lerp(cameraPivot.position, desiredPos, 1f - Mathf.Exp(-12f * Time.deltaTime));
             cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
 
-            // Smoothly pull camera inside when player steps into their built multi-room shelter,
-            // and prevent clipping behind built walls via a simple spherecast distance clamp!
+            // Smoothly pull camera inside for First-Person or Multi-Room Shelter interior
             if (gameplayCam != null && PlayerSurvival.Instance != null)
             {
                 var tpf = gameplayCam.GetComponent<CinemachineThirdPersonFollow>();
                 if (tpf != null)
                 {
-                    bool inside = PlayerSurvival.Instance.IsSheltered;
-                    float targetDist = inside ? 2.1f : 5.6f;
-                    Vector3 targetShoulder = inside ? new Vector3(0.24f, 0.34f, 0f) : new Vector3(0.55f, 0.85f, 0f);
-                    float targetFov = inside ? 68f : 58f;
-
-                    Vector3 origin = cameraPivot.position + cameraPivot.rotation * targetShoulder;
-                    Vector3 backDir = -(cameraPivot.rotation * Vector3.forward);
-                    if (Physics.SphereCast(origin, 0.25f, backDir, out RaycastHit hit, targetDist, ~0, QueryTriggerInteraction.Ignore))
+                    if (IsFirstPerson)
                     {
-                        if (hit.collider != null && !hit.collider.transform.IsChildOf(playerTarget))
-                            targetDist = Mathf.Clamp(hit.distance - 0.28f, 0.75f, targetDist);
+                        tpf.CameraDistance = 0.01f;
+                        tpf.ShoulderOffset = new Vector3(0f, 0f, 0.16f);
+                        tpf.VerticalArmLength = 0f;
+                        tpf.Damping = Vector3.zero;
+                        gameplayCam.Lens.FieldOfView = Mathf.Lerp(gameplayCam.Lens.FieldOfView, 70f, 1f - Mathf.Exp(-10f * Time.deltaTime));
                     }
+                    else
+                    {
+                        bool inside = PlayerSurvival.Instance.IsSheltered;
+                        float targetDist = inside ? 2.1f : 5.6f;
+                        Vector3 targetShoulder = inside ? new Vector3(0.24f, 0.34f, 0f) : new Vector3(0.55f, 0.85f, 0f);
+                        float targetFov = inside ? 68f : 58f;
 
-                    float blend = 1f - Mathf.Exp(-10f * Time.deltaTime);
-                    tpf.CameraDistance = Mathf.Lerp(tpf.CameraDistance, targetDist, blend);
-                    tpf.ShoulderOffset = Vector3.Lerp(tpf.ShoulderOffset, targetShoulder, blend);
-                    gameplayCam.Lens.FieldOfView = Mathf.Lerp(gameplayCam.Lens.FieldOfView, targetFov, blend);
+                        Vector3 origin = cameraPivot.position + cameraPivot.rotation * targetShoulder;
+                        Vector3 backDir = -(cameraPivot.rotation * Vector3.forward);
+                        if (Physics.SphereCast(origin, 0.25f, backDir, out RaycastHit hit, targetDist, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            if (hit.collider != null && !hit.collider.transform.IsChildOf(playerTarget))
+                                targetDist = Mathf.Clamp(hit.distance - 0.28f, 0.75f, targetDist);
+                        }
+
+                        float blend = 1f - Mathf.Exp(-10f * Time.deltaTime);
+                        tpf.CameraDistance = Mathf.Lerp(tpf.CameraDistance, targetDist, blend);
+                        tpf.ShoulderOffset = Vector3.Lerp(tpf.ShoulderOffset, targetShoulder, blend);
+                        tpf.VerticalArmLength = 0.4f;
+                        tpf.Damping = new Vector3(0.35f, 0.4f, 0.35f);
+                        gameplayCam.Lens.FieldOfView = Mathf.Lerp(gameplayCam.Lens.FieldOfView, targetFov, blend);
+                    }
                 }
             }
         }

@@ -19,7 +19,7 @@ namespace AmazonSurvival
         public float NightChillFactor { get; private set; }
         public string WeatherLabel => IsStorming ? "TROPICAL STORM" : (NightChillFactor > 0.3f ? "JUNGLE NIGHT" : "SUNLIT CANOPY");
 
-        float _stormTimer = 48f;
+        float _stormTimer = 85f;
         float _stormDuration;
         bool _stormActive;
         bool _announcedStorm;

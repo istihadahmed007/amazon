@@ -28,7 +28,7 @@ Material:
   - _SURFACE_TYPE_TRANSPARENT
   m_InvalidKeywords: []
   m_LightmapFlags: 4
-  m_EnableInstancingVariants: 0
+  m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 3000
   stringTagMap:
@@ -70,7 +70,7 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 0
     m_Colors:
-    - _BaseColor: {r: 0.21960784, g: 0.8784314, b: 0.7058824, a: 0.26}
-    - _Color: {r: 0.2196078, g: 0.8784314, b: 0.7058823, a: 0.26}
+    - _BaseColor: {r: 0.21960784, g: 0.8784314, b: 0.7058824, a: 0.24}
+    - _Color: {r: 0.2196078, g: 0.8784314, b: 0.7058823, a: 0.24}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

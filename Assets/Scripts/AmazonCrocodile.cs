@@ -25,14 +25,18 @@ namespace AmazonSurvival
         float _swimPhase;
         float _jawSnapTimer;
 
+        WildlifeHealth _health;
+
         void Start()
         {
+            _health = GetComponent<WildlifeHealth>();
             _homePos = transform.position;
             PickWaterPatrol();
         }
 
         void Update()
         {
+            if (_health != null && !_health.IsAlive) return;
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing)
             {
                 AnimateCroc(0.25f, false);
