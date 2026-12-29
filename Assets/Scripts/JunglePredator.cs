@@ -22,7 +22,10 @@ namespace AmazonSurvival
         Vector3 _homePos;
         Vector3 _patrolTarget;
         float _retargetTimer;
+        float _recovery;
         float _gaitPhase;
+        float _stalkBlend;
+        float _strideBlend;
 
         WildlifeHealth _health;
 
@@ -42,6 +45,7 @@ namespace AmazonSurvival
                 return;
             }
 
+            _recovery = Mathf.Max(0f, _recovery - Time.deltaTime);
             var player = PlayerSurvival.Instance;
             if (player == null) return;
 
@@ -53,6 +57,7 @@ namespace AmazonSurvival
             bool playerProtected = player.IsSheltered || player.IsNearCampfire || torchLit ||
                 (ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsPointNearShelterOrFire(transform.position, 7.5f));
 
+            bool stalking = false;
             Vector3 moveDir;
             float speed;
 
@@ -67,9 +72,14 @@ namespace AmazonSurvival
             else if (!playerProtected && distPlayer < detectRange && Vector3.Distance(transform.position, _homePos) < patrolRadius * 2.2f)
             {
                 moveDir = toPlayer.normalized;
-                speed = chaseSpeed;
-                if (distPlayer <= attackRange)
+                stalking = distPlayer > detectRange * 0.55f && _recovery <= 0f;
+                speed = stalking ? patrolSpeed * 0.6f : chaseSpeed;
+                if (_recovery > 0f)
+                    speed = 0f;
+                else if (distPlayer <= attackRange && Mathf.Abs(player.transform.position.y - transform.position.y) < 1.6f)
                 {
+                    _recovery = 1.45f;
+                    speed = 0f;
                     player.TakeDamage(attackDamage, "Ambushed by an Amazon Jaguar! Take refuge in your shelter or near fire.", moveDir);
                 }
             }
@@ -88,19 +98,22 @@ namespace AmazonSurvival
                 speed = patrolSpeed;
             }
 
+            _stalkBlend = Mathf.MoveTowards(_stalkBlend, stalking ? 1f : 0f, Time.deltaTime * 3f);
+            float travelled = 0f;
             if (moveDir.sqrMagnitude > 0.01f)
             {
                 Vector3 nextPos = transform.position + moveDir * (speed * Time.deltaTime);
                 if (!AmazonTerrainHeight.IsInRiver(nextPos.x, nextPos.z))
                 {
                     nextPos.y = AmazonTerrainHeight.GetHeight(nextPos.x, nextPos.z);
+                    travelled = speed * Time.deltaTime;
                     transform.position = nextPos;
                 }
                 Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 7f * Time.deltaTime);
             }
 
-            AnimateProwl(speed / chaseSpeed);
+            AnimateProwl(travelled, travelled > 0f ? speed / Mathf.Max(chaseSpeed, 0.01f) : 0f);
         }
 
         void PickNewPatrolTarget()
@@ -126,13 +139,15 @@ namespace AmazonSurvival
                 tailTransform.localRotation = Quaternion.Euler(35f, Mathf.Sin(Time.unscaledTime * 1.8f) * 14f, 0f);
         }
 
-        void AnimateProwl(float normSpeed)
+        void AnimateProwl(float travelled, float normSpeed)
         {
-            _gaitPhase += Time.deltaTime * Mathf.Lerp(2f, 5.2f, normSpeed) * 2f * Mathf.PI;
+            _strideBlend = Mathf.MoveTowards(_strideBlend, Mathf.Clamp01(normSpeed * 1.8f), 6f * Time.deltaTime);
+            float strideLength = Mathf.Lerp(1.1f, 2.3f, normSpeed);
+            _gaitPhase = Mathf.Repeat(_gaitPhase + travelled * 2f * Mathf.PI / strideLength, 2f * Mathf.PI);
             if (bodyTransform != null)
             {
                 Vector3 p = bodyTransform.localPosition;
-                p.y = 0.62f + Mathf.Abs(Mathf.Sin(_gaitPhase)) * 0.06f;
+                p.y = 0.62f - 0.065f * _stalkBlend + Mathf.Abs(Mathf.Sin(_gaitPhase)) * 0.035f * _strideBlend;
                 bodyTransform.localPosition = p;
             }
             if (legs != null)
@@ -140,12 +155,15 @@ namespace AmazonSurvival
                 for (int i = 0; i < legs.Length; i++)
                 {
                     if (legs[i] == null) continue;
-                    float phaseOffset = (i % 2 == 0) ? 0f : Mathf.PI;
-                    legs[i].localRotation = Quaternion.Euler(Mathf.Sin(_gaitPhase + phaseOffset) * 26f, 0f, 0f);
+                    // Opposite front and rear paws advance together at a trot.
+                    Vector3 anchor = legs[i].localPosition;
+                    float phaseOffset = anchor.x * anchor.z < 0f ? 0f : Mathf.PI;
+                    if (anchor.z < 0f) phaseOffset += _stalkBlend * 1.1f;
+                    legs[i].localRotation = Quaternion.Euler(Mathf.Sin(_gaitPhase + phaseOffset) * 26f * _strideBlend, 0f, 0f);
                 }
             }
             if (tailTransform != null)
-                tailTransform.localRotation = Quaternion.Euler(32f, Mathf.Sin(_gaitPhase * 0.5f) * 18f, 0f);
+                tailTransform.localRotation = Quaternion.Euler(32f, Mathf.Sin(Time.time * 2.2f) * 9f + Mathf.Sin(_gaitPhase) * 6f * _strideBlend, 0f);
         }
     }
 }

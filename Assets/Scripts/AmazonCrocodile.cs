@@ -22,6 +22,7 @@ namespace AmazonSurvival
         Vector3 _homePos;
         Vector3 _targetPos;
         float _retargetTimer;
+        float _recovery;
         float _swimPhase;
         float _jawSnapTimer;
 
@@ -43,6 +44,7 @@ namespace AmazonSurvival
                 return;
             }
 
+            _recovery = Mathf.Max(0f, _recovery - Time.deltaTime);
             var player = PlayerSurvival.Instance;
             if (player == null) return;
 
@@ -64,9 +66,13 @@ namespace AmazonSurvival
             {
                 dir = toPlayer.normalized;
                 speed = ambushSpeed;
-                lunging = true;
-                if (dist <= biteRange)
+                lunging = _recovery <= 0f;
+                if (_recovery > 0f)
+                    speed = 0f;
+                else if (dist <= biteRange && Mathf.Abs(player.transform.position.y - transform.position.y) < 1.6f)
                 {
+                    _recovery = 1.9f;
+                    speed = 0f;
                     _jawSnapTimer = 0.45f;
                     player.TakeDamage(biteDamage, "Bitten by a giant Amazon Crocodile! Use log bridges to cross the river!", dir);
                 }
@@ -109,7 +115,7 @@ namespace AmazonSurvival
                 for (int i = 0; i < tailSegments.Length; i++)
                 {
                     if (tailSegments[i] == null) continue;
-                    float amp = 10f + i * 5f;
+                    float amp = (7f + i * 3f) * Mathf.Lerp(0.18f, 1f, normSpeed);
                     float yaw = Mathf.Sin(_swimPhase - i * 0.65f) * amp;
                     tailSegments[i].localRotation = Quaternion.Euler(0f, yaw, 0f);
                 }
@@ -130,7 +136,7 @@ namespace AmazonSurvival
             {
                 if (_jawSnapTimer > 0f) _jawSnapTimer -= Time.deltaTime;
                 float openAngle = _jawSnapTimer > 0f
-                    ? Mathf.PingPong(_jawSnapTimer * 120f, 26f)
+                    ? 26f * Mathf.Sin(Mathf.PI * _jawSnapTimer / 0.45f)
                     : (lunging ? 14f + Mathf.Sin(_swimPhase * 2f) * 6f : 2.5f + Mathf.Sin(_swimPhase * 0.5f) * 2f);
                 lowerJaw.localRotation = Quaternion.Euler(openAngle, 0f, 0f);
             }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,6 +32,7 @@ namespace AmazonSurvival
         float _yaw = 22f;
         float _pitch = 16f;
         float _titleOrbitYaw;
+        readonly List<Renderer> _hiddenForFirstPerson = new List<Renderer>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
@@ -67,18 +69,35 @@ namespace AmazonSurvival
 
         public void SetFirstPerson(bool enabled)
         {
+            if (IsFirstPerson == enabled) return;
             IsFirstPerson = enabled;
             if (Camera.main != null) Camera.main.nearClipPlane = enabled ? 0.08f : 0.22f;
-            if (PlayerSurvival.Instance != null && PlayerSurvival.Instance.headTransform != null)
+
+            if (enabled)
             {
-                var headRends = PlayerSurvival.Instance.headTransform.GetComponentsInChildren<Renderer>(true);
-                for (int i = 0; i < headRends.Length; i++) headRends[i].enabled = !enabled;
-                if (PlayerSurvival.Instance.bodyTransform != null)
+                _hiddenForFirstPerson.Clear();
+                if (PlayerSurvival.Instance != null && PlayerSurvival.Instance.bodyTransform != null)
                 {
-                    var bodyRends = PlayerSurvival.Instance.bodyTransform.GetComponentsInChildren<Renderer>(true);
-                    for (int i = 0; i < bodyRends.Length; i++) bodyRends[i].enabled = !enabled;
+                    var rends = PlayerSurvival.Instance.bodyTransform.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < rends.Length; i++)
+                    {
+                        if (rends[i] != null && rends[i].enabled)
+                        {
+                            rends[i].enabled = false;
+                            _hiddenForFirstPerson.Add(rends[i]);
+                        }
+                    }
                 }
             }
+            else
+            {
+                for (int i = 0; i < _hiddenForFirstPerson.Count; i++)
+                {
+                    if (_hiddenForFirstPerson[i] != null) _hiddenForFirstPerson[i].enabled = true;
+                }
+                _hiddenForFirstPerson.Clear();
+            }
+
             SurvivalAudio.Instance?.PlayUIClick();
             GameLoop.Instance?.PostToast(enabled ? "First-Person Explorer View [V]" : "Third-Person Explorer View [V]", Palette.AccentBeacon);
         }

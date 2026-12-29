@@ -71,7 +71,6 @@ namespace AmazonSurvival
         Vector3 _lastHorizVel;
         float _gaitPhase;
         float _gaitBlend;
-        float _stepSoundTimer;
         float _hurtCooldown;
         float _interactCooldown;
         bool _wasGrounded = true;
@@ -223,12 +222,13 @@ namespace AmazonSurvival
             {
                 _velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
                 stamina = Mathf.Max(0f, stamina - 8f);
-                TriggerSquash(new Vector3(0.92f, 1.12f, 0.92f), 0.14f);
+                TriggerSquash(new Vector3(0.99f, 1.02f, 0.99f), 0.14f);
                 if (SurvivalAudio.Instance != null) SurvivalAudio.Instance.PlayFootstep();
             }
 
             _velocity.y += gravity * Time.deltaTime;
             Vector3 finalMove = (horizVel + new Vector3(0f, _velocity.y, 0f)) * Time.deltaTime;
+            Vector3 beforeMove = transform.position;
             _cc.Move(finalMove);
 
             // Keep inside world bounds
@@ -247,26 +247,28 @@ namespace AmazonSurvival
             // Landing squash & dust puff
             if (!_wasGrounded && _cc.isGrounded)
             {
-                TriggerSquash(new Vector3(1.12f, 0.84f, 1.12f), 0.12f);
+                TriggerSquash(new Vector3(1.015f, 0.97f, 1.015f), 0.12f);
                 if (SurvivalVFX.Instance != null) SurvivalVFX.Instance.EmitFootstep(transform.position);
                 if (SurvivalAudio.Instance != null) SurvivalAudio.Instance.PlayFootstep();
             }
-            _wasGrounded = _cc.isGrounded;
-
-            NormalizedSpeed = Mathf.Clamp01(horizVel.magnitude / sprintSpeed);
+            // Share one stride clock between contacts, sound and the articulated rig.
+            Vector3 travel = pos - beforeMove;
+            travel.y = 0f;
+            float strideSpeed = travel.magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
+            NormalizedSpeed = Mathf.Clamp01(strideSpeed / Mathf.Max(sprintSpeed, 0.01f));
             _lastHorizVel = Vector3.Lerp(_lastHorizVel, horizVel, 10f * Time.deltaTime);
-
-            // Footstep cadence
-            if (_cc.isGrounded && NormalizedSpeed > 0.15f)
+            if (_cc.isGrounded && NormalizedSpeed > 0.05f)
             {
-                _stepSoundTimer -= Time.deltaTime * Mathf.Lerp(1f, 1.6f, NormalizedSpeed);
-                if (_stepSoundTimer <= 0f)
+                float cycles = stepFreq * Mathf.Pow(NormalizedSpeed, 0.65f);
+                float nextPhase = _gaitPhase + Time.deltaTime * cycles * 2f * Mathf.PI;
+                if (_wasGrounded && Mathf.FloorToInt(nextPhase / Mathf.PI) != Mathf.FloorToInt(_gaitPhase / Mathf.PI))
                 {
-                    _stepSoundTimer = 0.42f;
-                    if (SurvivalAudio.Instance != null) SurvivalAudio.Instance.PlayFootstep();
-                    if (SurvivalVFX.Instance != null) SurvivalVFX.Instance.EmitFootstep(transform.position);
+                    SurvivalAudio.Instance?.PlayFootstep();
+                    SurvivalVFX.Instance?.EmitFootstep(transform.position);
                 }
+                _gaitPhase = Mathf.Repeat(nextPhase, 2f * Mathf.PI);
             }
+            _wasGrounded = _cc.isGrounded;
         }
 
         void UpdateShelterAndEnvironment()
@@ -573,17 +575,14 @@ namespace AmazonSurvival
             if (bodyTransform == null) return;
 
             // Settle smoothly into idle breathing when stopped
-            float targetBlend = NormalizedSpeed > 0.05f ? 1f : 0f;
+            float targetBlend = _cc.isGrounded ? Mathf.SmoothStep(0f, 1f, NormalizedSpeed * 1.65f) : 0f;
             _gaitBlend = Mathf.MoveTowards(_gaitBlend, targetBlend, Time.deltaTime / 0.3f);
 
-            if (NormalizedSpeed > 0.05f)
-                _gaitPhase += Time.deltaTime * stepFreq * Mathf.Lerp(0.75f, 1.35f, NormalizedSpeed) * 2f * Mathf.PI;
-
             float idleBreathe = Mathf.Sin(Time.time * 0.6f * 2f * Mathf.PI) * 0.024f * (1f - _gaitBlend);
-            float walkBob = Mathf.Abs(Mathf.Sin(_gaitPhase)) * bobAmp * _gaitBlend;
+            float walkBob = Mathf.Abs(Mathf.Sin(_gaitPhase)) * bobAmp * 0.55f * _gaitBlend;
             bodyTransform.localPosition = _bodyBaseLocalPos + new Vector3(0f, idleBreathe + walkBob, 0f);
 
-            float roll = Mathf.Sin(_gaitPhase * 0.5f) * 2.5f * _gaitBlend;
+            float roll = Mathf.Sin(_gaitPhase) * 2.5f * _gaitBlend;
             float pitch = leanDeg * NormalizedSpeed * _gaitBlend;
             bodyTransform.localRotation = Quaternion.Euler(pitch, 0f, roll);
 
