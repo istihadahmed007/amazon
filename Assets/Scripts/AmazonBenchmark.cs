@@ -42,6 +42,31 @@ namespace AmazonSurvival
             return trees > 0 && plants > 0;
         }
 
+        static bool CheckWildlife(PlayerSurvival player, PerformanceScaler scaler)
+        {
+            var explorer = player.GetComponent<ExplorerModelController>();
+            if (!explorer || !explorer.HasRig || !explorer.HasAvatar || !explorer.Hand)
+            {
+                Debug.LogError("Explorer skin, right hand or Humanoid avatar missing");
+                return false;
+            }
+            int cats = 0, caimans = 0;
+            foreach (var animal in FindObjectsByType<RealisticWildlifeAnimator>())
+            {
+                if (!animal.Articulated) continue;
+                if (animal.style == WildlifeMotionStyle.Feline) cats++;
+                if (animal.style == WildlifeMotionStyle.Crocodilian) caimans++;
+            }
+            var herd = FindObjectsByType<Capybara>();
+            foreach (var member in herd)
+                if (!member.head || !member.trunk || !member.health || member.family.Length != 3 ||
+                    !WildlifeHealth.All.Contains(member.health)) return false;
+            Debug.Log($"Wildlife: {cats} articulated jaguars, {caimans} articulated caimans, " +
+                $"{AmazonMacaw.All.Count} macaws, {herd.Length} capybaras.");
+            return cats == 7 && caimans == 7 && AmazonMacaw.All.Count == 10 &&
+                herd.Length == 6 && scaler.WildlifeCount == 48;
+        }
+
         IEnumerator Start()
         {
             Running = true;
@@ -63,6 +88,11 @@ namespace AmazonSurvival
                 Debug.LogError("Benchmark failed: check river shader, ground cells and foliage LODs.");
                 yield break;
             }
+            if (!CheckWildlife(player,scaler))
+            {
+                Debug.LogError("Benchmark failed: verify model read access and wildlife population.");
+                yield break;
+            }
             scaler.ShowFpsCounter = false;
             loop.StartRun();
             player.SetDebugInput(Vector2.zero);
@@ -70,6 +100,7 @@ namespace AmazonSurvival
             var start = player.transform.position;
             var eye = camera.transform.position;
             var frames = new FrameWindow(8192);
+            WildlifeClock.BeginSample();
             float elapsed = 0, travel = 0, cameraTravel = 0;
             bool grounded = false;
             var controller = player.GetComponent<CharacterController>();
@@ -88,7 +119,9 @@ namespace AmazonSurvival
             }
             player.ClearDebugInput();
             frames.Measure();
-            if (elapsed < 20 || frames.Count < 2 || travel < .5f || !grounded ||
+            Debug.Log($"Wildlife AI ticks {WildlifeClock.Decisions}/{WildlifeClock.Requested} over {elapsed:F2}s");
+            if (WildlifeClock.Decisions == 0 || WildlifeClock.Decisions >= WildlifeClock.Requested ||
+                elapsed < 20 || frames.Count < 2 || travel < .5f || !grounded ||
                 cameraTravel < 1 || rig.GetConfiguredCameraDistance() <= 0 ||
                 Vector3.Distance(rig.cameraPivot.position, player.transform.position) > 3)
                 Debug.LogError($"Benchmark failed after {elapsed:F1}s: player {travel:F2}m, grounded {grounded}, camera {cameraTravel:F2}m.");

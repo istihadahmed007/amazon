@@ -70,6 +70,10 @@ namespace AmazonSurvival
         Vector3 _velocity;
         Vector3 _lastHorizVel;
         float _gaitPhase;
+        public float StridePhase => _gaitPhase;
+        public bool Grounded => _cc && _cc.isGrounded;
+        public bool Sneaking { get; private set; }
+        public float Landing { get; private set; }
         float _gaitBlend;
         float _hurtCooldown;
         float _interactCooldown;
@@ -156,6 +160,8 @@ namespace AmazonSurvival
         void UpdateMovement()
         {
             Vector2 moveInput = Vector2.zero;
+            Sneaking = !_useDebugInput && Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
+            Landing = Mathf.MoveTowards(Landing, 0, Time.deltaTime * 4f);
             bool sprintHeld = false;
             bool jumpPressed = false;
 
@@ -197,8 +203,8 @@ namespace AmazonSurvival
             if (inMud) envSpeedMult = 0.48f;
             else if (inRiver) envSpeedMult = 0.62f;
 
-            bool canSprint = sprintHeld && moving && stamina > 6f;
-            float speed = (canSprint ? sprintSpeed : walkSpeed) * envSpeedMult;
+            bool canSprint = !Sneaking && sprintHeld && moving && stamina > 6f;
+            float speed = (Sneaking ? 1.85f : canSprint ? sprintSpeed : walkSpeed) * envSpeedMult;
 
             if (canSprint)
                 stamina = Mathf.Max(0f, stamina - 16f * Time.deltaTime);
@@ -247,6 +253,7 @@ namespace AmazonSurvival
             // Landing squash & dust puff
             if (!_wasGrounded && _cc.isGrounded)
             {
+                Landing = 1;
                 TriggerSquash(new Vector3(1.015f, 0.97f, 1.015f), 0.12f);
                 if (SurvivalVFX.Instance != null) SurvivalVFX.Instance.EmitFootstep(transform.position);
                 if (SurvivalAudio.Instance != null) SurvivalAudio.Instance.PlayFootstep();
@@ -259,7 +266,7 @@ namespace AmazonSurvival
             _lastHorizVel = Vector3.Lerp(_lastHorizVel, horizVel, 10f * Time.deltaTime);
             if (_cc.isGrounded && NormalizedSpeed > 0.05f)
             {
-                float cycles = stepFreq * Mathf.Pow(NormalizedSpeed, 0.65f);
+                float cycles = Sneaking ? strideSpeed / 1.8f : stepFreq * Mathf.Pow(NormalizedSpeed, 0.65f);
                 float nextPhase = _gaitPhase + Time.deltaTime * cycles * 2f * Mathf.PI;
                 if (_wasGrounded && Mathf.FloorToInt(nextPhase / Mathf.PI) != Mathf.FloorToInt(_gaitPhase / Mathf.PI))
                 {
@@ -531,7 +538,9 @@ namespace AmazonSurvival
 
         public void PopVisual()
         {
-            if (visualRoot != null)
+            if (TryGetComponent<ExplorerModelController>(out var explorer) && explorer.HasRig)
+                explorer.Reach();
+            else if (visualRoot != null)
                 StartCoroutine(PopRoutine());
         }
 
@@ -554,6 +563,7 @@ namespace AmazonSurvival
 
         void TriggerSquash(Vector3 targetScale, float dur)
         {
+            if (!bodyTransform && TryGetComponent<ExplorerModelController>(out var explorer) && explorer.HasRig) return;
             _squashActive = true;
             _squashTimer = 0f;
             _squashDur = dur;
@@ -572,6 +582,17 @@ namespace AmazonSurvival
 
         void AnimateCharacter()
         {
+            if (_squashActive && visualRoot != null)
+            {
+                _squashTimer += Time.deltaTime;
+                float t = Mathf.Clamp01(_squashTimer / Mathf.Max(0.01f, _squashDur));
+                visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, BaseVisualScale, Ease.OutCubic(t));
+                if (t >= 1f)
+                {
+                    visualRoot.localScale = BaseVisualScale;
+                    _squashActive = false;
+                }
+            }
             if (bodyTransform == null) return;
 
             // Settle smoothly into idle breathing when stopped
@@ -615,18 +636,6 @@ namespace AmazonSurvival
             if (backpackTransform != null)
             {
                 backpackTransform.localRotation = Quaternion.Euler(-4f - walkBob * 18f, 0f, -roll * 1.4f);
-            }
-
-            if (_squashActive && visualRoot != null)
-            {
-                _squashTimer += Time.deltaTime;
-                float t = Mathf.Clamp01(_squashTimer / Mathf.Max(0.01f, _squashDur));
-                visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, BaseVisualScale, Ease.OutCubic(t));
-                if (t >= 1f)
-                {
-                    visualRoot.localScale = BaseVisualScale;
-                    _squashActive = false;
-                }
             }
         }
     }

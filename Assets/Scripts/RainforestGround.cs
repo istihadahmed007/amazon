@@ -9,7 +9,7 @@ namespace AmazonSurvival
         // Retain the imported near meshes and tree cards, including all authored colliders.
         public void InstallJungle(Transform forest, Terrain terrain)
         {
-            PrepareSurface();
+            PrepareSurface(true);
             foreach (Transform root in forest)
             {
                 if (!root.TryGetComponent<LODGroup>(out var group)) continue;

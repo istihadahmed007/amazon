@@ -26,6 +26,7 @@ The first 100 × 100 m around spawn has clustered understory, roots, rocks and l
 |---|---|
 | `WASD` / Arrow Keys | Move |
 | `Shift` | Sprint |
+| `Left Ctrl` | Sneak quietly to approach wildlife |
 | `Space` | Jump |
 | `Right-Click Drag` / `Q` / `C` | Orbit Camera |
 | `E` | Gather Wood/Stone/Berries, Drink River/Waterfall Water, Rest in Bed, Activate Beacon |

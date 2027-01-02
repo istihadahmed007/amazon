@@ -35,14 +35,20 @@ namespace AmazonSurvival
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
         void OnDisable() { All.Remove(this); }
 
+        bool imported;
         void Start()
         {
+            imported = GetComponent<RealisticWildlifeAnimator>() != null;
             _homePos = transform.position;
             PickNextGoal();
         }
 
+        WildlifeClock clock;
+        float step;
+
         void Update()
         {
+            if (!clock.Tick(transform, out step)) return;
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing)
             {
                 AnimateMonkey(0f);
@@ -74,7 +80,7 @@ namespace AmazonSurvival
                 return;
             }
 
-            _stateTimer -= Time.deltaTime;
+            _stateTimer -= step;
             if (State == MonkeyAIState.Flee || _stateTimer <= 0f)
             {
                 float roll = Random.value;
@@ -119,20 +125,20 @@ namespace AmazonSurvival
 
         void MoveAlong(Vector3 dir, float speed)
         {
-            Vector3 next = transform.position + dir * (speed * Time.deltaTime);
+            Vector3 next = transform.position + dir * (speed * step);
             if (!AmazonTerrainHeight.IsInRiver(next.x, next.z))
             {
                 next.y = AmazonTerrainHeight.GetHeight(next.x, next.z);
                 transform.position = next;
             }
             Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, rot, 9f * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, rot, 9f * step);
         }
 
         void AnimateMonkey(float normSpeed)
         {
-            _gaitPhase += Time.deltaTime * Mathf.Lerp(2.4f, 8.5f, normSpeed) * 2f * Mathf.PI;
-            if (bodyTransform != null)
+            _gaitPhase += step * Mathf.Lerp(2.4f, 8.5f, normSpeed) * 2f * Mathf.PI;
+            if (bodyTransform != null && !imported)
             {
                 float forageDip = State == MonkeyAIState.Forage ? -0.08f + Mathf.Sin(Time.time * 4f) * 0.04f : 0f;
                 float hop = Mathf.Abs(Mathf.Sin(_gaitPhase)) * 0.08f * normSpeed;

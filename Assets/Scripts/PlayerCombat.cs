@@ -45,6 +45,7 @@ namespace AmazonSurvival
 
         float _attackCooldown;
         bool _isAnimatingAttack;
+        public bool Attacking => _isAnimatingAttack;
         Vector3 _fpBaseLocalPos = new Vector3(0.24f, -0.20f, 0.44f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -342,6 +343,11 @@ namespace AmazonSurvival
             Transform handParent = (p != null && p.rightForearm != null) ? p.rightForearm : (p != null && p.visualRoot != null ? p.visualRoot : transform);
             bool onRoot = p == null || p.rightForearm == null;
             Vector3 tpOff = onRoot ? new Vector3(0.32f, 1.05f, 0.34f) : new Vector3(0f, -0.30f, 0.08f);
+            if (TryGetComponent<ExplorerModelController>(out var explorer) && explorer.HasRig)
+            {
+                handParent = explorer.Hand;
+                tpOff = Vector3.zero;
+            }
             _tpSpear = BuildWeaponVisual(handParent, "TP_Spear", spearModelPrefab, tpOff, Quaternion.Euler(80f, 0f, 0f), 1.0f, false, EquippedGear.HuntingSpear);
             _tpBow = BuildWeaponVisual(handParent, "TP_Bow", bowModelPrefab, tpOff + new Vector3(0.02f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), 0.95f, false, EquippedGear.SurvivalBow);
             _tpTorch = BuildWeaponVisual(handParent, "TP_Torch", torchModelPrefab, tpOff, Quaternion.Euler(16f, 0f, 0f), 1.0f, false, EquippedGear.JungleTorch);

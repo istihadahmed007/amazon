@@ -35,6 +35,8 @@ namespace AmazonSurvival
         RainforestModels jungle;
         readonly System.Collections.Generic.List<(Renderer[] meshes, int rank)> plants = new();
         RealisticWildlifeAnimator[] animals;
+        Capybara[] herd;
+        public int WildlifeCount => animals.Length + (herd?.Length ?? 0);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
@@ -66,6 +68,7 @@ namespace AmazonSurvival
             {
                 jungle = new RainforestModels();
                 jungle.InstallJungle(forest.transform, Terrain.activeTerrain);
+                herd = jungle.PopulateBanks(forest.transform);
                 foreach (Transform plant in forest.transform)
                 {
                     string name = plant.name;
@@ -172,7 +175,10 @@ namespace AmazonSurvival
             long ram = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
             int active = 0;
             foreach (var animal in animals)
-                if (animal && animal.isActiveAndEnabled) active++;
+                if (animal && animal.Active) active++;
+            if (herd != null)
+                foreach (var animal in herd)
+                    if (animal && animal.isActiveAndEnabled && animal.health.IsAlive) active++;
             Report = $"{PresetDisplayName}  {SmoothedFps:F1} FPS   {window.MeanMs:F1} ms   1% {window.LowFps:F1} FPS\n" +
                 $"CPU {Timing(timings[0].cpuFrameTime)}   GPU {Timing(timings[0].gpuFrameTime)} ms\n" +
                 $"Unity {ram} MB   Gfx {Counter(graphics,1048576)} MB\n" +

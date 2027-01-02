@@ -27,16 +27,25 @@ namespace AmazonSurvival
         float _jawSnapTimer;
 
         WildlifeHealth _health;
+        bool pool;
+        float bask;
+        public float Bite => Mathf.Sin(Mathf.PI * Mathf.Clamp01(_jawSnapTimer/.45f));
+        public bool Swimming { get; private set; }
 
         void Start()
         {
             _health = GetComponent<WildlifeHealth>();
             _homePos = transform.position;
+            pool = AmazonTerrainHeight.IsInWaterfallPool(_homePos.x,_homePos.z);
             PickWaterPatrol();
         }
 
+        WildlifeClock clock;
+        float step;
+
         void Update()
         {
+            if (!clock.Tick(transform, out step)) return;
             if (_health != null && !_health.IsAlive) return;
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing)
             {
@@ -44,7 +53,7 @@ namespace AmazonSurvival
                 return;
             }
 
-            _recovery = Mathf.Max(0f, _recovery - Time.deltaTime);
+            _recovery = Mathf.Max(0f, _recovery - step);
             var player = PlayerSurvival.Instance;
             if (player == null) return;
 
@@ -53,10 +62,13 @@ namespace AmazonSurvival
             float dist = toPlayer.magnitude;
 
             bool safe = player.IsSheltered || player.IsNearCampfire ||
-                        (ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsPointNearShelterOrFire(transform.position, 7.5f));
+                        (dist < detectRange && ShelterBuilder.Instance != null && ShelterBuilder.Instance.IsPointNearShelterOrFire(transform.position, 7.5f));
 
-            bool playerNearWater = AmazonTerrainHeight.GetRiverSignedDistance(player.transform.position.x, player.transform.position.z) < 10f ||
-                                   Vector2.Distance(new Vector2(player.transform.position.x, player.transform.position.z), new Vector2(52f, 58f)) < 18f;
+            var pos = player.transform.position;
+            float edge = pool ? Vector2.Distance(new Vector2(pos.x,pos.z),AmazonTerrainHeight.WaterfallPoolCenter)-15.5f
+                : AmazonTerrainHeight.GetRiverSignedDistance(pos.x,pos.z);
+            bool playerNearWater = edge < 5 && !AmazonTerrainHeight.IsOnLogBridge(pos.x,pos.z);
+            _jawSnapTimer = Mathf.Max(0,_jawSnapTimer-step);
 
             Vector3 dir;
             float speed;
@@ -79,28 +91,32 @@ namespace AmazonSurvival
             }
             else
             {
-                _retargetTimer -= Time.deltaTime;
+                _retargetTimer -= step;
                 Vector3 toT = _targetPos - transform.position;
                 toT.y = 0f;
                 if (_retargetTimer <= 0f || toT.magnitude < 1.8f)
                 {
+                    if (toT.sqrMagnitude < 3.24f) bask = Random.Range(1f,4f);
                     PickWaterPatrol();
                     toT = _targetPos - transform.position;
                     toT.y = 0f;
                 }
                 dir = toT.sqrMagnitude > 0.01f ? toT.normalized : Vector3.forward;
-                speed = swimSpeed;
+
+                speed = bask > 0 ? 0 : swimSpeed;
+                bask = Mathf.Max(0,bask-step);
             }
 
-            Vector3 next = transform.position + dir * (speed * Time.deltaTime);
+            Vector3 next = transform.position + dir * (speed * step);
             float groundY = AmazonTerrainHeight.GetHeight(next.x, next.z);
-            next.y = Mathf.Max(groundY + 0.22f, AmazonTerrainHeight.WaterLevel - 0.06f);
+            Swimming = groundY < AmazonTerrainHeight.WaterLevel-.32f;
+            next.y = Mathf.Max(groundY, AmazonTerrainHeight.WaterLevel-.52f);
             transform.position = next;
 
             if (dir.sqrMagnitude > 0.001f)
             {
                 Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, rot, 5.5f * Time.deltaTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, rot, 5.5f * step);
             }
 
             AnimateCroc(speed / ambushSpeed, lunging);
@@ -108,7 +124,7 @@ namespace AmazonSurvival
 
         void AnimateCroc(float normSpeed, bool lunging)
         {
-            _swimPhase += Time.unscaledDeltaTime * Mathf.Lerp(2.4f, 6.8f, normSpeed);
+            _swimPhase += step * Mathf.Lerp(2.4f, 6.8f, normSpeed);
 
             if (tailSegments != null)
             {
@@ -134,7 +150,7 @@ namespace AmazonSurvival
 
             if (lowerJaw != null)
             {
-                if (_jawSnapTimer > 0f) _jawSnapTimer -= Time.deltaTime;
+
                 float openAngle = _jawSnapTimer > 0f
                     ? 26f * Mathf.Sin(Mathf.PI * _jawSnapTimer / 0.45f)
                     : (lunging ? 14f + Mathf.Sin(_swimPhase * 2f) * 6f : 2.5f + Mathf.Sin(_swimPhase * 0.5f) * 2f);
@@ -145,9 +161,15 @@ namespace AmazonSurvival
         void PickWaterPatrol()
         {
             _retargetTimer = Random.Range(4f, 8f);
+            if (pool)
+            {
+                var point = AmazonTerrainHeight.WaterfallPoolCenter + Random.insideUnitCircle*11;
+                _targetPos = new Vector3(point.x,AmazonTerrainHeight.WaterLevel,point.y);
+                return;
+            }
             float z = _homePos.z + Random.Range(-patrolRadius, patrolRadius);
             float rx = AmazonTerrainHeight.GetRiverCenterX(z);
-            float xOffset = Random.Range(-5.2f, 5.2f);
+            float xOffset = Random.Range(-1f,1f)*AmazonTerrainHeight.GetRiverHalfWidth(z);
             _targetPos = new Vector3(rx + xOffset, AmazonTerrainHeight.WaterLevel, z);
         }
     }

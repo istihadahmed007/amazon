@@ -17,9 +17,9 @@ namespace AmazonSurvival
         Material surface;
         Texture2D atlas;
 
-        void PrepareSurface()
+        void PrepareSurface(bool jungle = false)
         {
-            atlas = Paint();
+            atlas = Paint(jungle);
             surface = new Material(ProceduralAssets.GetLitMaterial("ForestSource", Color.white));
             surface.name = "Rainforest shared surfaces";
             surface.SetTexture("_BaseMap", atlas);
@@ -44,7 +44,7 @@ namespace AmazonSurvival
             UnityEngine.Object.Destroy(atlas);
         }
 
-        static Texture2D Paint()
+        static Texture2D Paint(bool jungle)
         {
             const int n=512, tile=128;
             var tex = new Texture2D(n,n,TextureFormat.RGBA32,true);
@@ -53,6 +53,8 @@ namespace AmazonSurvival
             var rng = new System.Random(391);
             int[] palette = {0xc88840,0xe5c898,0x221a15,0xb58630,0x646033,0x4b5340,0xe1d6b6,0x333c26,
                              0xad704d,0x30211a,0x556044,0x49483c,0x326031,0x59803a,0x514334,0x86493a};
+            // These two tiles are unused by the forest floor and foliage.
+            if (jungle) { palette[Canvas] = 0x936344; palette[Denim] = 0xbd936a; }
             for (int k=0;k<16;k++)
             {
                 int rgb=palette[k];
@@ -75,7 +77,9 @@ namespace AmazonSurvival
                         if(k==Scale && (x%7==0 || (y+3*(x/7))%6==0)) light*=.75f;
                     }
                     if(k==Hide) light*=.75f+.45f*Mathf.PerlinNoise(u*32,v*24);
-                    if(k==Canvas || k==Denim) light*=((x+y)%3==0) ? .91f:1f;
+                    if(k==Canvas || k==Denim)
+                        light *= jungle ? .68f+.54f*Mathf.PerlinNoise(u*68,v*8)+grain*.18f
+                            : ((x+y)%3==0 ? .91f:1f);
                     if(k==Hair || k==Bark) light*=.63f+.64f*Mathf.PerlinNoise(u*40,v*3);
                     if(k==Leaf || k==Fern)
                     {

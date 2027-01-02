@@ -40,8 +40,12 @@ namespace AmazonSurvival
                 _trailPositions[i] = transform.position - transform.forward * (i * 0.28f);
         }
 
+        WildlifeClock clock;
+        float step;
+
         void Update()
         {
+            if (!clock.Tick(transform, out step)) return;
             if (_health != null && !_health.IsAlive)
             {
                 SetSegmentsVisible(false);
@@ -54,7 +58,7 @@ namespace AmazonSurvival
                 return;
             }
 
-            _recovery = Mathf.Max(0f, _recovery - Time.deltaTime);
+            _recovery = Mathf.Max(0f, _recovery - step);
             var player = PlayerSurvival.Instance;
             if (player == null) return;
 
@@ -91,7 +95,7 @@ namespace AmazonSurvival
             }
             else
             {
-                _retargetTimer -= Time.deltaTime;
+                _retargetTimer -= step;
                 Vector3 toT = _targetPos - transform.position;
                 toT.y = 0f;
                 if (_retargetTimer <= 0f || toT.magnitude < 1.2f)
@@ -104,18 +108,18 @@ namespace AmazonSurvival
                 speed = slitherSpeed;
             }
 
-            _slitherPhase += Time.deltaTime * Mathf.Lerp(4.2f, 8.2f, speed / lungeSpeed);
+            _slitherPhase += step * Mathf.Lerp(4.2f, 8.2f, speed / lungeSpeed);
             Vector3 swayRight = Vector3.Cross(Vector3.up, dir).normalized;
             Vector3 moveVec = (dir + swayRight * Mathf.Sin(_slitherPhase) * (speed > slitherSpeed ? 0.08f : 0.42f)).normalized;
 
-            Vector3 next = transform.position + moveVec * (speed * Time.deltaTime);
+            Vector3 next = transform.position + moveVec * (speed * step);
             next.y = AmazonTerrainHeight.GetHeight(next.x, next.z) + 0.14f;
             transform.position = next;
 
             if (moveVec.sqrMagnitude > 0.001f)
             {
                 Quaternion rot = Quaternion.LookRotation(moveVec, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * Time.deltaTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * step);
             }
 
             UpdateSpineChain();
@@ -156,7 +160,7 @@ namespace AmazonSurvival
 
         void AnimateIdleCoil()
         {
-            _slitherPhase += Time.unscaledDeltaTime * 2.5f;
+            _slitherPhase += step * 2.5f;
             if (headTransform != null)
                 headTransform.localRotation = Quaternion.Euler(0f, Mathf.Sin(_slitherPhase) * 18f, 0f);
             AnimateTongue();

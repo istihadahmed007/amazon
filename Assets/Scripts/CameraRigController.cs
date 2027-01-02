@@ -32,6 +32,7 @@ namespace AmazonSurvival
         float _yaw = 22f;
         float _pitch = 16f;
         float _titleOrbitYaw;
+        float stanceDrop;
         readonly List<Renderer> _hiddenForFirstPerson = new List<Renderer>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -148,7 +149,9 @@ namespace AmazonSurvival
                 }
             }
 
-            float eyeHeight = IsFirstPerson ? 1.66f : 1.35f;
+            var player = PlayerSurvival.Instance;
+            stanceDrop = Mathf.MoveTowards(stanceDrop, player && player.Sneaking ? .21f : 0,Time.deltaTime);
+            float eyeHeight = (IsFirstPerson ? 1.66f : 1.35f) - stanceDrop;
             Vector3 desiredPos = playerTarget.position + new Vector3(0f, eyeHeight, 0f);
             cameraPivot.position = IsFirstPerson
                 ? desiredPos
