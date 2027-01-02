@@ -276,11 +276,10 @@ namespace AmazonSurvival
             if (_fpsText != null && PerformanceScaler.Instance != null)
             {
                 bool show = PerformanceScaler.Instance.ShowFpsCounter;
-                _fpsText.gameObject.SetActive(show);
-                if (show)
-                {
-                    _fpsText.text = $"{Mathf.RoundToInt(PerformanceScaler.Instance.SmoothedFps)} FPS  •  {PerformanceScaler.Instance.PresetDisplayName}";
-                }
+                var panel = _fpsText.transform.parent.gameObject;
+                if (panel.activeSelf != show) panel.SetActive(show);
+                if (show && _fpsText.text != PerformanceScaler.Instance.Report)
+                    _fpsText.text = PerformanceScaler.Instance.Report;
             }
 
             if (_crosshairDot != null)
@@ -678,8 +677,8 @@ namespace AmazonSurvival
             _berryText = CreateResourceRow(invCard.transform, "food", Palette.AccentBerry, "BERRIES  3 [F]", -18f);
             _signalText = CreateResourceRow(invCard.transform, "signal", Palette.AccentBeacon, "PARTS  0/3", -54f);
 
-            var fpsCard = CreateBoxPanel(go.transform, "FpsPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-165f, -214f), new Vector2(280f, 32f), Palette.WithAlpha(Palette.UIPanelDark, 0.78f));
-            _fpsText = CreateText(fpsCard.transform, "FpsText", "60 FPS  •  LOW (iGPU)", 13f, Palette.AccentBeacon, TextAlignmentOptions.Center, Vector2.zero, new Vector2(268f, 26f));
+            var fpsCard = CreateBoxPanel(go.transform, "FpsPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-207f, -266f), new Vector2(364f, 136f), Palette.WithAlpha(Palette.UIPanelDark, 0.78f));
+            _fpsText = CreateText(fpsCard.transform, "FpsText", "Sampling...", 16f, Palette.AccentBeacon, TextAlignmentOptions.Center, Vector2.zero, new Vector2(354f, 130f));
 
             // BOTTOM-LEFT: Far Cry–style Circular Jungle Radar Minimap
             BuildRadarMinimap(go.transform);

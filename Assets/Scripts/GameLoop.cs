@@ -80,7 +80,7 @@ namespace AmazonSurvival
 
         void Start()
         {
-            _ = InitLiveFloorAsync();
+            if (!AmazonBenchmark.Running) _ = InitLiveFloorAsync();
         }
 
         void Update()
@@ -99,7 +99,7 @@ namespace AmazonSurvival
 
         void OnApplicationFocus(bool hasFocus)
         {
-            if (hasFocus && Application.isPlaying)
+            if (!AmazonBenchmark.Running && hasFocus && Application.isPlaying)
             {
                 _ = RefreshLiveOpsFlagAsync();
             }
@@ -268,7 +268,7 @@ namespace AmazonSurvival
 
         public async Task<bool> SaveProgressAsync(bool isWin = false)
         {
-            if (!LiveOpsEnabled) return false;
+            if (AmazonBenchmark.Running || !LiveOpsEnabled) return false;
             try
             {
                 if (DayNumber > SaveData.bestDaysSurvived) SaveData.bestDaysSurvived = DayNumber;

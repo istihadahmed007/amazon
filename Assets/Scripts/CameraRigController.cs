@@ -37,9 +37,18 @@ namespace AmazonSurvival
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
 
+        CinemachineThirdPersonFollow follow;
+
+        public void SetViewDistance(float distance)
+        {
+            if (gameplayCam) gameplayCam.Lens.FarClipPlane = distance;
+            if (titleCam) titleCam.Lens.FarClipPlane = distance;
+        }
+
         void Awake()
         {
             Instance = this;
+            if (gameplayCam) follow = gameplayCam.GetComponent<CinemachineThirdPersonFollow>();
         }
 
         void Start()
@@ -71,7 +80,7 @@ namespace AmazonSurvival
         {
             if (IsFirstPerson == enabled) return;
             IsFirstPerson = enabled;
-            if (Camera.main != null) Camera.main.nearClipPlane = enabled ? 0.08f : 0.22f;
+            if (gameplayCam) gameplayCam.Lens.NearClipPlane = enabled ? 0.08f : 0.22f;
 
             if (enabled)
             {
@@ -149,7 +158,7 @@ namespace AmazonSurvival
             // Smoothly pull camera inside for First-Person or Multi-Room Shelter interior
             if (gameplayCam != null && PlayerSurvival.Instance != null)
             {
-                var tpf = gameplayCam.GetComponent<CinemachineThirdPersonFollow>();
+                var tpf = follow;
                 if (tpf != null)
                 {
                     if (IsFirstPerson)
@@ -201,7 +210,7 @@ namespace AmazonSurvival
         public float GetConfiguredCameraDistance()
         {
             if (gameplayCam == null) return 0f;
-            var tpf = gameplayCam.GetComponent<CinemachineThirdPersonFollow>();
+            var tpf = follow;
             return tpf != null ? tpf.CameraDistance : 0f;
         }
     }

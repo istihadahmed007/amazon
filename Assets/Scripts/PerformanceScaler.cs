@@ -1,84 +1,179 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.InputSystem;
+using Unity.Profiling;
 
 namespace AmazonSurvival
 {
-    public enum GraphicsPreset
-    {
-        Low = 0,
-        Medium = 1,
-        High = 2
-    }
+    public enum GraphicsPreset { Low, Medium, High }
 
-    /// <summary>
-    /// Low-end PC performance controller & scalable graphics preset manager.
-    /// Automatically detects integrated GPUs (e.g., Intel HD Graphics) and selects an optimized
-    /// preset to maintain responsive frame rates while allowing live Low/Medium/High switching.
-    /// </summary>
     public class PerformanceScaler : MonoBehaviour
     {
         public static PerformanceScaler Instance { get; private set; }
+        public GraphicsPreset CurrentPreset { get; private set; }
+        public bool ShowFpsCounter { get; set; }
+        public float SmoothedFps { get; private set; }
+        public string GpuSummary { get; private set; }
+        public string Report { get; private set; } = "Sampling...";
+        public string PresetDisplayName => CurrentPreset switch
+        {
+            GraphicsPreset.Low => "LOW",
+            GraphicsPreset.Medium => "MEDIUM",
+            _ => "HIGH"
+        };
 
-        public GraphicsPreset CurrentPreset { get; private set; } = GraphicsPreset.Medium;
-        public bool ShowFpsCounter { get; set; } = true;
-        public float SmoothedFps { get; private set; } = 60f;
-        public string GpuSummary { get; private set; } = "";
-
-        float _fpsAccum;
-        int _fpsFrames;
-        float _fpsTimer;
+        readonly FrameWindow window = new FrameWindow(300);
+        readonly FrameTiming[] timings = new FrameTiming[1];
+        ProfilerRecorder draws, batches, triangles, gc, graphics;
+        float refresh, overload, cooldown;
+        bool adaptive;
+        UniversalRenderPipelineAsset pipeline;
+        RenderPipelineAsset previous;
+        Renderer river;
+        MaterialPropertyBlock water;
+        Vector4 flow;
+        readonly System.Collections.Generic.List<(Renderer[] meshes, int rank)> plants = new();
+        RealisticWildlifeAnimator[] animals;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Instance = null;
 
         void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
+            if (Instance && Instance != this) { enabled = false; return; }
             Instance = this;
-
-            string gpu = SystemInfo.graphicsDeviceName ?? "Unknown GPU";
-            int vram = SystemInfo.graphicsMemorySize;
-            GpuSummary = $"{gpu} ({vram}MB)";
-
-            bool isLowEndGpu = gpu.IndexOf("Intel", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                               gpu.IndexOf("HD Graphics", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                               gpu.IndexOf("UHD", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                               vram <= 1536;
-
-            int savedPreset = PlayerPrefs.GetInt("Amazon_GraphicsPreset", isLowEndGpu ? 0 : 1);
-            ApplyPreset((GraphicsPreset)Mathf.Clamp(savedPreset, 0, 2), savePref: false);
+            string gpu = SystemInfo.graphicsDeviceName ?? "Unknown";
+            int memory = SystemInfo.graphicsMemorySize;
+            GpuSummary = $"{gpu} ({memory}MB)";
+            bool basic = memory <= 1536 || gpu.IndexOf("Intel", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            CurrentPreset = (GraphicsPreset)Mathf.Clamp(PlayerPrefs.GetInt("Amazon_GraphicsPreset", basic ? 0 : 1), 0, 2);
+            adaptive = PlayerPrefs.GetInt("Amazon_Adaptive", 0) != 0;
         }
+
+        void Start()
+        {
+            previous = QualitySettings.renderPipeline;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)
+            {
+                pipeline = Instantiate(source);
+                QualitySettings.renderPipeline = pipeline;
+            }
+            animals = FindObjectsByType<RealisticWildlifeAnimator>();
+            const string prefix = "TropicalPlant_";
+            var forest = GameObject.Find("RainforestFlora");
+            if (forest)
+            {
+                foreach (Transform plant in forest.transform)
+                {
+                    string name = plant.name;
+                    if (name.StartsWith(prefix, System.StringComparison.Ordinal) &&
+                        int.TryParse(name.Substring(prefix.Length), out int id))
+                        plants.Add((plant.GetComponentsInChildren<Renderer>(true), id));
+                }
+                // Stable ordering gives nested tiers without altering colliders.
+                plants.Sort((a, b) => ((a.rank * 37) % 241).CompareTo((b.rank * 37) % 241));
+            }
+            river = GameObject.Find("AmazonRiverSurface")?.GetComponent<Renderer>();
+            if (river && river.sharedMaterial && river.sharedMaterial.HasProperty("_BaseMap"))
+            {
+                water = new MaterialPropertyBlock();
+                river.GetPropertyBlock(water);
+                // URP Lit samples the normal map with the base map UV transform.
+                flow = new Vector4(16, 90, 0, 0);
+            }
+            ApplyPreset(CurrentPreset, false);
+        }
+
+        void OnDestroy()
+        {
+            if (Instance != this) return;
+            if (pipeline && QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previous;
+            if (pipeline) Destroy(pipeline);
+            Instance = null;
+        }
+
+        void OnEnable()
+        {
+            draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
+            batches = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Batches Count");
+            triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
+            gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
+            graphics = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory");
+        }
+
+        void OnDisable()
+        {
+            draws.Dispose();
+            batches.Dispose();
+            triangles.Dispose();
+            gc.Dispose();
+            graphics.Dispose();
+        }
+
+        static string Counter(ProfilerRecorder r, long unit = 1) =>
+            r.Valid && r.Count > 0 ? (r.LastValue / unit).ToString() : "n/a";
 
         void Update()
         {
-            if (UnityEngine.InputSystem.Keyboard.current != null &&
-                UnityEngine.InputSystem.Keyboard.current.f3Key.wasPressedThisFrame)
+            var kb = Keyboard.current;
+            if (kb != null && kb.f3Key.wasPressedThisFrame)
             {
                 ShowFpsCounter = !ShowFpsCounter;
+                window.Reset();
             }
-
-            _fpsAccum += Time.unscaledDeltaTime;
-            _fpsFrames++;
-            _fpsTimer += Time.unscaledDeltaTime;
-            if (_fpsTimer >= 0.35f)
+            if (kb != null && kb.f4Key.wasPressedThisFrame && pipeline)
             {
-                SmoothedFps = _fpsAccum > 0.0001f ? _fpsFrames / _fpsAccum : 60f;
-                _fpsAccum = 0f;
-                _fpsFrames = 0;
-                _fpsTimer = 0f;
+                adaptive = !adaptive;
+                PlayerPrefs.SetInt("Amazon_Adaptive", adaptive ? 1 : 0);
+                pipeline.renderScale = 1;
+                overload = 0;
+                ShowFpsCounter = true;
             }
+            if (river && water != null && CurrentPreset != GraphicsPreset.Low)
+            {
+                flow.w = Mathf.Repeat(flow.w + Time.deltaTime * .18f, 1);
+                water.SetVector("_BaseMap_ST", flow);
+                river.SetPropertyBlock(water);
+            }
+            if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing) return;
+            float dt = Time.unscaledDeltaTime;
+            if (adaptive && pipeline)
+            {
+                float budget = 1f / Application.targetFrameRate;
+                cooldown -= dt;
+                if (dt > budget * 1.12f) overload += Mathf.Min(dt, .1f);
+                else if (dt < budget * 1.05f) overload = Mathf.Max(0, overload - dt);
+                if (overload >= 3 && cooldown <= 0 && pipeline.renderScale > .7f)
+                {
+                    pipeline.renderScale = Mathf.Max(.7f, pipeline.renderScale - .1f);
+                    overload = 0;
+                    cooldown = 8;
+                }
+            }
+            if (!ShowFpsCounter) return;
+            FrameTimingManager.CaptureFrameTimings();
+            window.Add(dt);
+            refresh += dt;
+            if (refresh < .5f) return;
+            refresh = 0;
+            window.Measure();
+            SmoothedFps = 1000f / window.MeanMs;
+            bool timed = FrameTimingManager.GetLatestTimings(1, timings) > 0;
+            string Timing(double ms) => timed && ms > 0 ? ms.ToString("F1") : "n/a";
+            long ram = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
+            int active = 0;
+            foreach (var animal in animals)
+                if (animal && animal.isActiveAndEnabled) active++;
+            Report = $"{PresetDisplayName}  {SmoothedFps:F1} FPS   {window.MeanMs:F1} ms   1% {window.LowFps:F1} FPS\n" +
+                $"CPU {Timing(timings[0].cpuFrameTime)}   GPU {Timing(timings[0].gpuFrameTime)} ms\n" +
+                $"Unity {ram} MB   Gfx {Counter(graphics,1048576)} MB\n" +
+                $"Draws {Counter(draws)}   Batches {Counter(batches)}\n" +
+                $"Tris {Counter(triangles)}   GC {Counter(gc)} B\n" +
+                $"Wildlife {active}   F4 Auto {(adaptive ? "ON" : "OFF")}   Scale {(pipeline ? pipeline.renderScale : 1):P0}";
         }
 
-        public void CyclePreset()
-        {
-            int next = ((int)CurrentPreset + 1) % 3;
-            ApplyPreset((GraphicsPreset)next, savePref: true);
-        }
+        public void CyclePreset() => ApplyPreset((GraphicsPreset)(((int)CurrentPreset + 1) % 3));
 
         public void ApplyPreset(GraphicsPreset preset, bool savePref = true)
         {
@@ -88,87 +183,50 @@ namespace AmazonSurvival
                 PlayerPrefs.SetInt("Amazon_GraphicsPreset", (int)preset);
                 PlayerPrefs.Save();
             }
-
-            Application.targetFrameRate = 60;
+            bool low = preset == GraphicsPreset.Low, high = preset == GraphicsPreset.High;
+            int height = low ? 540 : high ? 1080 : 720;
+            float distance = low ? 80 : high ? 300 : 150;
+            float density = low ? .25f : high ? 1f : .6f;
+            if (!Application.isEditor && Application.platform == RuntimePlatform.WindowsPlayer)
+                Screen.SetResolution(height * 16 / 9, height, FullScreenMode.Windowed);
+            Application.targetFrameRate = high ? 60 : 30;
             QualitySettings.vSyncCount = 0;
-
-            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            var cam = Camera.main;
-            var sun = RenderSettings.sun;
-            var terrain = Terrain.activeTerrain;
-
-            switch (preset)
+            QualitySettings.globalTextureMipmapLimit = 2 - (int)preset;
+            QualitySettings.lodBias = low ? .65f : high ? 1.4f : 1;
+            overload = cooldown = 0;
+            if (pipeline)
             {
-                case GraphicsPreset.Low:
-                    QualitySettings.lodBias = 0.78f;
-                    QualitySettings.shadowCascades = 1;
-                    if (urp != null)
-                    {
-                        urp.renderScale = 0.90f;
-                        urp.shadowDistance = 58f;
-                        urp.msaaSampleCount = 1;
-                    }
-                    if (cam != null) cam.farClipPlane = 440f;
-                    if (sun != null) sun.shadows = LightShadows.Hard;
-                    if (terrain != null)
-                    {
-                        terrain.heightmapPixelError = 12f;
-                        terrain.detailObjectDistance = 68f;
-                        terrain.detailObjectDensity = 0.78f;
-                        terrain.basemapDistance = 200f;
-                        terrain.drawInstanced = true;
-                    }
-                    break;
-
-                case GraphicsPreset.Medium:
-                    QualitySettings.lodBias = 1.05f;
-                    QualitySettings.shadowCascades = 2;
-                    if (urp != null)
-                    {
-                        urp.renderScale = 0.94f;
-                        urp.shadowDistance = 110f;
-                        urp.msaaSampleCount = 2;
-                    }
-                    if (cam != null) cam.farClipPlane = 680f;
-                    if (sun != null) sun.shadows = LightShadows.Soft;
-                    if (terrain != null)
-                    {
-                        terrain.heightmapPixelError = 7f;
-                        terrain.detailObjectDistance = 95f;
-                        terrain.detailObjectDensity = 0.85f;
-                        terrain.basemapDistance = 320f;
-                        terrain.drawInstanced = true;
-                    }
-                    break;
-
-                case GraphicsPreset.High:
-                    QualitySettings.lodBias = 1.45f;
-                    QualitySettings.shadowCascades = 4;
-                    if (urp != null)
-                    {
-                        urp.renderScale = 1.0f;
-                        urp.shadowDistance = 175f;
-                        urp.msaaSampleCount = 4;
-                    }
-                    if (cam != null) cam.farClipPlane = 950f;
-                    if (sun != null) sun.shadows = LightShadows.Soft;
-                    if (terrain != null)
-                    {
-                        terrain.heightmapPixelError = 3f;
-                        terrain.detailObjectDistance = 140f;
-                        terrain.detailObjectDensity = 1.0f;
-                        terrain.basemapDistance = 550f;
-                        terrain.drawInstanced = true;
-                    }
-                    break;
+                pipeline.renderScale = 1;
+                pipeline.shadowDistance = low ? 0 : high ? 100 : 45;
+                pipeline.shadowCascadeCount = low ? 1 : high ? 4 : 2;
+                pipeline.msaaSampleCount = high ? 4 : 1;
+            }
+            CameraRigController.Instance?.SetViewDistance(distance);
+            var camera = Camera.main;
+            if (camera)
+            {
+                camera.farClipPlane = distance;
+                var data = camera.GetUniversalAdditionalCameraData();
+                data.renderPostProcessing = !low;
+                data.antialiasing = preset == GraphicsPreset.Medium ?
+                    AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
+            }
+            var terrain = Terrain.activeTerrain;
+            if (terrain)
+            {
+                terrain.drawInstanced = true;
+                terrain.heightmapPixelError = low ? 12 : high ? 3 : 7;
+                terrain.detailObjectDistance = distance * .5f;
+                terrain.detailObjectDensity = density;
+                terrain.basemapDistance = distance;
+            }
+            window.Reset();
+            int visible = Mathf.RoundToInt(plants.Count * density);
+            for (int i = 0; i < plants.Count; i++)
+            {
+                foreach (var mesh in plants[i].meshes)
+                    if (mesh) mesh.forceRenderingOff = i >= visible;
             }
         }
-
-        public string PresetDisplayName => CurrentPreset switch
-        {
-            GraphicsPreset.Low => "LOW (iGPU 60 FPS)",
-            GraphicsPreset.Medium => "MEDIUM (BALANCED)",
-            _ => "HIGH (FULL DETAIL)"
-        };
     }
 }

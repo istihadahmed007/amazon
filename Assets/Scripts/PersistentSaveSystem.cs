@@ -57,6 +57,7 @@ namespace AmazonSurvival
 
         public bool SaveWorld()
         {
+            if (AmazonBenchmark.Running) return false;
             var p = PlayerSurvival.Instance;
             if (p == null) return false;
 
@@ -100,6 +101,7 @@ namespace AmazonSurvival
 
         public bool LoadWorld()
         {
+            if (AmazonBenchmark.Running) return false;
             if (!File.Exists(SavePath) || PlayerSurvival.Instance == null)
             {
                 GameLoop.Instance?.PostToast("No saved expedition found yet. Press [F5] to save first.", Palette.AccentFire);
