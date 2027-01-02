@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_Name: Mat_RiverCurrent
+  m_Shader: {fileID: 4800000, guid: 555a71d8d7e24c22ba78017df369ad78, type: 3}
+  m_CustomRenderQueue: -1
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 288ed4d0054988448ba05960450cb42d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _WaterTier: 1
+    m_Colors:
+    - _Deep: {r: 0.16, g: 0.245, b: 0.19, a: 1}
+    - _Shallow: {r: 0.45, g: 0.38, b: 0.24, a: 1}

@@ -16,6 +16,8 @@ namespace AmazonSurvival
 
         AudioSource _ambientSource;
         AudioSource _rainSource;
+        AudioSource _riverSource;
+        float _riverGain;
         AudioSource _sfxSource;
         AudioSource _uiSource;
 
@@ -50,6 +52,9 @@ namespace AmazonSurvival
             _sfxSource = CreateSource("GameplaySFX", loop: false, spatial: false);
             _uiSource = CreateSource("UISFX", loop: false, spatial: false);
 
+            _riverSource = CreateSource("River current", loop: true, spatial: false);
+            _riverSource.clip = CreateCurrent();
+            _riverSource.Play();
             SynthesizeClips();
             _ambientSource.clip = _ambientClip;
             _ambientSource.Play();
@@ -77,6 +82,7 @@ namespace AmazonSurvival
 
         void OnDestroy()
         {
+            if (_riverSource && _riverSource.clip) Destroy(_riverSource.clip);
             if (GameLoop.Instance != null)
                 GameLoop.Instance.StateChanged -= OnStateChanged;
         }
@@ -103,6 +109,13 @@ namespace AmazonSurvival
         {
             _rainIntensity = Mathf.Clamp01(rainIntensity);
             _isSheltered = sheltered;
+            if (PlayerSurvival.Instance)
+            {
+                Vector3 p = PlayerSurvival.Instance.transform.position;
+                float bank = AmazonTerrainHeight.GetRiverSignedDistance(p.x,p.z);
+                float gain = Mathf.InverseLerp(28,0,bank);
+                _riverGain = Mathf.MoveTowards(_riverGain, gain*gain, Time.deltaTime);
+            }
             ApplyVolumes();
         }
 
@@ -115,6 +128,8 @@ namespace AmazonSurvival
             float shelterMuffle = _isSheltered ? 0.55f : 1f;
             if (_ambientSource != null)
                 _ambientSource.volume = 0.24f * musicVolume * duck * shelterMuffle;
+            if (_riverSource)
+                _riverSource.volume = _riverGain * sfxVolume * duck * shelterMuffle;
             if (_rainSource != null)
                 _rainSource.volume = 0.30f * musicVolume * duck * _rainIntensity * (_isSheltered ? 0.45f : 1f);
             if (_sfxSource != null)
@@ -216,6 +231,26 @@ namespace AmazonSurvival
             }
             var clip = AudioClip.Create("RainforestBed", n, 1, sr, false);
             clip.SetData(data, 0);
+            return clip;
+        }
+
+        static AudioClip CreateCurrent()
+        {
+            const int rate = 22050, count = rate * 6;
+            var samples = new float[count];
+            var rng = new System.Random(521);
+            float rush = 0, undertow = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float noise = (float)rng.NextDouble()*2 - 1;
+                rush += .23f*(noise-rush);
+                undertow += .026f*(rush-undertow);
+                float phase = 2*Mathf.PI*i/count;
+                samples[i] = (undertow*1.25f + rush*(.27f+.09f*Mathf.Sin(phase*3))) *
+                    LoopEnvelope(i,count,rate/60);
+            }
+            var clip = AudioClip.Create("River current",count,1,rate,false);
+            clip.SetData(samples,0);
             return clip;
         }
 

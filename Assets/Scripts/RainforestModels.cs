@@ -17,7 +17,7 @@ namespace AmazonSurvival
         Material surface;
         Texture2D atlas;
 
-        public void Install()
+        void PrepareSurface()
         {
             atlas = Paint();
             surface = new Material(ProceduralAssets.GetLitMaterial("ForestSource", Color.white));
@@ -25,6 +25,11 @@ namespace AmazonSurvival
             surface.SetTexture("_BaseMap", atlas);
             surface.SetFloat("_Smoothness", .22f);
             surface.enableInstancing = true;
+        }
+
+        public void Install()
+        {
+            PrepareSurface();
             foreach (var p in UnityEngine.Object.FindObjectsByType<PlayerSurvival>()) Explorer(p);
             foreach (var j in UnityEngine.Object.FindObjectsByType<JunglePredator>()) Jaguar(j);
             foreach (var s in UnityEngine.Object.FindObjectsByType<AmazonSnake>()) Snake(s);

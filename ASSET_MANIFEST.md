@@ -33,8 +33,9 @@ The folder labels these models CC0. Author, source URL and license evidence are 
 | Tree_CoconutPalm.glb | 19,606 | 11146 | Unchanged |
 | Tree_Kapok.glb | 18,746 | 3240 | Unchanged |
 
-## Rendering integration
+## Phase 2 rendering integration
 
-- `Assets/Materials/Mat_AmazonRiver.mat` supplies the river normal map. A runtime property block animates UVs on Medium and High. Low keeps the surface static.
-- `RainforestFlora` contains the decorative tropical plants. Quality settings selectively hide their renderers. The 850 HeroTree roots retain their existing LODs and collision.
-- The benchmark entry scene and its script are original project additions. No new model, prefab or audio license is required for them.
+- The original `Assets/Materials/RiverCurrent.shader` and `Mat_RiverCurrent.mat` use the existing damp sand normal map on AmazonRiverSurface. PlungePoolSurface keeps Mat_AmazonRiver.
+- The existing forest floor, leafy grass, mossy cliff and river sand layers use their original textures with new scale, offset, tint and smoothness settings.
+- The imported banana and tree fern retain their near meshes. RainforestGround generates two shared mid-distance meshes using the existing procedural atlas and frond builder. Tree collision and the original distant canopy cards are preserved.
+- The spawn ground cells, their roots, small fronds, rocks and fallen leaves are generated in code. SurvivalAudio synthesizes the water noise loop. No external assets were imported in Phase 2.

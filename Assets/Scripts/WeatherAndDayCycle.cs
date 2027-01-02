@@ -134,9 +134,16 @@ namespace AmazonSurvival
             Color horizon = Color.Lerp(new Color(.82f,.63f,.47f), new Color(.65f,.77f,.74f), high);
             Color mist = Color.Lerp(new Color(.082f,.125f,.19f), horizon, day);
             RenderSettings.fogColor = Color.Lerp(mist, new Color(.48f,.58f,.61f)*(.3f+.7f*day),rain);
-            RenderSettings.fogDensity = .007f + .0025f*(1f-high) + .006f*rain;
+            // Fade the far plane into the mist even at the 80 m clip distance.
+            float distance = CameraRigController.Instance && CameraRigController.Instance.gameplayCam
+                ? CameraRigController.Instance.gameplayCam.Lens.FarClipPlane : 300f;
+            float mistFloor = 1.65f / Mathf.Max(1, distance);
+            RenderSettings.fogDensity = Mathf.Max(mistFloor, .007f + .0025f*(1f-high)) + .006f*rain;
+            // A cool canopy bounce keeps the shaded ground distinct from the sunlit horizon.
+            Color bounce = Color.Lerp(new Color(.075f,.105f,.145f),new Color(.42f,.51f,.39f),day);
+            bounce *= 1-.32f*rain;
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(.14f,.19f,.29f), new Color(.68f,.78f,.89f),day)*(1f-.22f*rain);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.09f,.13f,.16f), horizon*.70f,day);
+            RenderSettings.ambientEquatorColor = Color.Lerp(bounce,horizon,.18f*day);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(.06f,.075f,.065f), new Color(.26f,.29f,.20f),day);
         }
     }

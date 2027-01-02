@@ -17,3 +17,7 @@ For an automated editor check, close the project and run from its root with UNIT
 ```
 
 Require a zero exit code and the current run's “Amazon scene and frame checks passed” message. The check uses editor APIs directly and requires no test package.
+
+## Phase 2 verification
+
+Run Validate Project to check the river shader and normal map. Run Performance Test to check ground cell creation, vegetation levels and proxy triangle counts before the movement test. For visual checks, open AmazonSurvival, start a run and inspect RainforestFlora in the hierarchy. Approach both plant species and check their transitions. Walk east to the bridge near X 40, Z 0. Compare the riverbank with the centre of the channel. Check the sound fades inland and softens during pause. Move through shallow water away from the bridge on Medium or High. On High, wait for rain and inspect the surface rings. Check Console for shader errors and compare the same route on Low.

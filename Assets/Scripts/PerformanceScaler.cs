@@ -32,7 +32,7 @@ namespace AmazonSurvival
         RenderPipelineAsset previous;
         Renderer river;
         MaterialPropertyBlock water;
-        Vector4 flow;
+        RainforestModels jungle;
         readonly System.Collections.Generic.List<(Renderer[] meshes, int rank)> plants = new();
         RealisticWildlifeAnimator[] animals;
 
@@ -64,6 +64,8 @@ namespace AmazonSurvival
             var forest = GameObject.Find("RainforestFlora");
             if (forest)
             {
+                jungle = new RainforestModels();
+                jungle.InstallJungle(forest.transform, Terrain.activeTerrain);
                 foreach (Transform plant in forest.transform)
                 {
                     string name = plant.name;
@@ -75,12 +77,10 @@ namespace AmazonSurvival
                 plants.Sort((a, b) => ((a.rank * 37) % 241).CompareTo((b.rank * 37) % 241));
             }
             river = GameObject.Find("AmazonRiverSurface")?.GetComponent<Renderer>();
-            if (river && river.sharedMaterial && river.sharedMaterial.HasProperty("_BaseMap"))
+            if (river && river.sharedMaterial && river.sharedMaterial.HasProperty("_WaterTier"))
             {
                 water = new MaterialPropertyBlock();
                 river.GetPropertyBlock(water);
-                // URP Lit samples the normal map with the base map UV transform.
-                flow = new Vector4(16, 90, 0, 0);
             }
             ApplyPreset(CurrentPreset, false);
         }
@@ -88,6 +88,7 @@ namespace AmazonSurvival
         void OnDestroy()
         {
             if (Instance != this) return;
+            jungle?.Dispose();
             if (pipeline && QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previous;
             if (pipeline) Destroy(pipeline);
             Instance = null;
@@ -132,8 +133,15 @@ namespace AmazonSurvival
             }
             if (river && water != null && CurrentPreset != GraphicsPreset.Low)
             {
-                flow.w = Mathf.Repeat(flow.w + Time.deltaTime * .18f, 1);
-                water.SetVector("_BaseMap_ST", flow);
+                var weather = WeatherAndDayCycle.Instance;
+                var player = PlayerSurvival.Instance;
+                water.SetFloat("_Rain", weather ? weather.RainIntensity : 0);
+                if (player)
+                {
+                    Vector3 p = player.transform.position;
+                    bool wading = AmazonTerrainHeight.IsInRiver(p.x, p.z) && p.y < AmazonTerrainHeight.WaterLevel + .4f;
+                    water.SetVector("_Wader", new Vector4(p.x, p.z, wading ? player.NormalizedSpeed : 0, 0));
+                }
                 river.SetPropertyBlock(water);
             }
             if (GameLoop.Instance == null || GameLoop.Instance.State != RunState.Playing) return;
@@ -207,6 +215,7 @@ namespace AmazonSurvival
             {
                 camera.farClipPlane = distance;
                 var data = camera.GetUniversalAdditionalCameraData();
+                data.requiresDepthTexture = !low;
                 data.renderPostProcessing = !low;
                 data.antialiasing = preset == GraphicsPreset.Medium ?
                     AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
@@ -219,6 +228,11 @@ namespace AmazonSurvival
                 terrain.detailObjectDistance = distance * .5f;
                 terrain.detailObjectDensity = density;
                 terrain.basemapDistance = distance;
+            }
+            if (river && water != null)
+            {
+                water.SetFloat("_WaterTier", (int)preset);
+                river.SetPropertyBlock(water);
             }
             window.Reset();
             int visible = Mathf.RoundToInt(plants.Count * density);

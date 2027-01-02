@@ -6,7 +6,7 @@ Stranded deep inside the Amazon jungle after a plane crash, you must survive har
 
 ## Features (Phase 1 + Phase 2)
 
-- **1 km × 1 km Open-World Amazon Valley:** Rolling rainforest terrain, a winding Amazon river with five bridge crossings, 175+ canopy trees & tropical palms, ancient stone ruins, crashed plane landmark, mud bogs, and dynamic Day/Night & Tropical Rainstorm cycles.
+- **1 km × 1 km Open-World Amazon Valley:** Rolling rainforest terrain, a winding Amazon river with five bridge crossings, 850 tree groups, ancient stone ruins, crashed plane landmark, mud bogs, and dynamic Day/Night & Tropical Rainstorm cycles.
 - **Modular Multi-Room Shelter Building (`B`):** Live snap-grid ghost preview for Foundations, Exterior Log Walls, Walk-through Doorways, **Interior Room Partitions (rooms inside rooms)**, Palm-Thatch Roofs, Campfire Hearths, and Beds—with real indoor shelter detection, storm/predator protection, and smooth indoor camera wall-clamping.
 - **Articulated 3D Human Explorer:** Smooth-shaded procedural anatomical human mesh with multi-joint knee & elbow animation, backpack, utility belt, and procedural gait/idle breathing.
 - **3D Amazon Waterfall & Walk-In Cave:**
@@ -15,6 +15,10 @@ Stranded deep inside the Amazon jungle after a plane crash, you must survive har
 - **Amazon Wildlife & Obstacles:** 8 articulated 16-segment undulating 3D Anacondas, 7 armored 3D Crocodiles (snapping jaws & 5-segment tail) patrolling riverbanks & waterfall pool, 7 prowling Amazon Jaguars, venomous thorn thickets, and mud bogs.
 - **AI PBR Textures + 3D Normal Maps:** High-resolution rainforest ground, mahogany bark, wet cave rock, and reptile scale textures with generated normal maps (`_BumpMap`).
 - **Procedural Audio, UI Shell & Live Services:** Synthesized rainforest/rain/SFX audio with Pause volume sliders, uGUI survival HUD & compass, and Unity Gaming Services Anonymous Auth, Cloud Save, and Remote Config (`liveops_enabled`).
+
+## Phase 2 jungle
+
+The first 100 × 100 m around spawn has clustered understory, roots, rocks and leaf litter. Follow the river east of spawn to hear the current. Medium and High add depth shading and movement ripples. High adds rain rings during storms. Use [the setup guide](UNITY_SETUP_GUIDE.md) to test these changes in Unity.
 
 ## Controls
 
@@ -37,4 +41,4 @@ Stranded deep inside the Amazon jungle after a plane crash, you must survive har
 
 ## Opening and building
 
-Open the repository in Unity **6000.7.1f1**, load `Assets/Scenes/AmazonSurvival.unity`, press Play and press any key. See the [Unity setup guide](UNITY_SETUP_GUIDE.md) for validation, benchmark and Windows build steps. [Development status](DEVELOPMENT_STATUS.md) separates existing gameplay from verified Phase 1 checks.
+Open the repository in Unity **6000.7.1f1**, load `Assets/Scenes/AmazonSurvival.unity`, press Play and press any key. See the [Unity setup guide](UNITY_SETUP_GUIDE.md) for validation, benchmark and Windows build steps. [Development status](DEVELOPMENT_STATUS.md) separates existing gameplay from static verification and pending runtime checks.

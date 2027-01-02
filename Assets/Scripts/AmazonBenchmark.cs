@@ -12,6 +12,36 @@ namespace AmazonSurvival
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetState() => Running = false;
 
+        static bool CheckJungle()
+        {
+            var forest = GameObject.Find("RainforestFlora");
+            var river = GameObject.Find("AmazonRiverSurface")?.GetComponent<Renderer>();
+            if (!forest || !river || !river.sharedMaterial ||
+                river.sharedMaterial.shader.name != "Amazon/River Current" ||
+                !river.sharedMaterial.shader.isSupported) return false;
+            var floor = forest.transform.Find("Spawn forest floor");
+            if (!floor || floor.childCount != 25) return false;
+            int plants = 0, trees = 0;
+            foreach (Transform root in forest.transform)
+            {
+                bool plant = root.name.StartsWith("TropicalPlant_");
+                if (!plant && !root.name.StartsWith("HeroTree_")) continue;
+                if (!root.TryGetComponent<LODGroup>(out var group) || group.lodCount != 2) return false;
+                var levels = group.GetLODs();
+                if (levels[0].screenRelativeTransitionHeight <= levels[1].screenRelativeTransitionHeight ||
+                    levels[1].renderers.Length == 0 || !levels[1].renderers[0]) return false;
+                if (plant)
+                {
+                    var mesh = levels[1].renderers[0].GetComponent<MeshFilter>().sharedMesh;
+                    if (mesh.GetIndexCount(0) > 300 * 3 || mesh.vertexCount == 0) return false;
+                    plants++;
+                }
+                else trees++;
+            }
+            Debug.Log($"Jungle checks: {trees} trees, {plants} plants, {floor.childCount} ground cells.");
+            return trees > 0 && plants > 0;
+        }
+
         IEnumerator Start()
         {
             Running = true;
@@ -26,6 +56,11 @@ namespace AmazonSurvival
             if (!loop || !player || !rig || !rig.cameraPivot || !camera || !scaler)
             {
                 Debug.LogError("Benchmark failed: missing scene dependencies.");
+                yield break;
+            }
+            if (!CheckJungle())
+            {
+                Debug.LogError("Benchmark failed: check river shader, ground cells and foliage LODs.");
                 yield break;
             }
             scaler.ShowFpsCounter = false;

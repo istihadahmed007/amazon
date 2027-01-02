@@ -135,6 +135,10 @@ namespace AmazonSurvival.Editor
             Require(sample.Count == 100, "Sample capacity");
             sample.Measure();
             Require(Mathf.Abs(sample.MeanMs - 10.9f) < .001f && Mathf.Abs(sample.LowFps - 10) < .001f, "Frame statistics");
+            var river = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Mat_RiverCurrent.mat");
+            Require(river && river.shader && river.shader.name == "Amazon/River Current" &&
+                !ShaderUtil.ShaderHasError(river.shader) && river.GetTexture("_BumpMap"),
+                "Check the river shader and its ripple map");
             Inspect(Game);
             Inspect(Benchmark);
             Debug.Log("Amazon scene and frame checks passed");
